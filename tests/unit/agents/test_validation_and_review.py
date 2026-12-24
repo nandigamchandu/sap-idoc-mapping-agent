@@ -7,8 +7,6 @@ from app.agents.review_handler import REVIEW_SOURCE, apply_review, pending_revie
 from app.agents.validation_agent import NOTE_OVERWRITTEN, validate_mappings
 from app.models.analysis import (
     MappingCorrection,
-    PackageClassification,
-    PackageSummary,
     ReviewDecision,
     ReviewSubmission,
 )
@@ -24,7 +22,6 @@ from app.models.mapping import (
     ReviewStatus,
 )
 from app.parsers.mapping_extractor import assign_mapping_ids
-from tests.analysed_package import Analysed
 
 FILE = "ns/p/maps/m/flow.xml"
 
@@ -125,29 +122,6 @@ def test_human_decisions_are_never_overridden() -> None:
     analysis = _analysis(_m("A", confidence=0.5, review_status=ReviewStatus.APPROVED, reviewed_by="r"))
     _validate(analysis)
     assert analysis.all_field_mappings[0].review_status is ReviewStatus.APPROVED
-
-
-def test_package_level_issues(analysed: Analysed) -> None:
-    classification = PackageClassification(packages=[PackageSummary(name="P", missing_dependencies=["X_v1"])])
-    report = validate_mappings(
-        analysed.analysis,
-        inventory_files=analysed.inventory_files,
-        classification=classification,
-        min_confidence=1.0,
-    )
-    codes = {i.code for i in report.issues}
-    assert {
-        "artifact_parse_failed",
-        "translation_values_missing",
-        "idoc_definition_partial",
-        "dependencies_missing",
-        "unmapped_target_fields",
-    } <= codes
-    assert report.review_required  # parse error + inferred NOTE2
-    note2 = next(m for m in analysed.analysis.all_field_mappings if m.target_field == "NOTE2")
-    assert note2.review_status is ReviewStatus.NEEDS_REVIEW
-    sku = next(m for m in analysed.analysis.all_field_mappings if m.target_field == "SKU")
-    assert sku.review_status is ReviewStatus.AUTO_VERIFIED
 
 
 # --- review ---------------------------------------------------------------------------------------

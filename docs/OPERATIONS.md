@@ -121,8 +121,7 @@ Uploaded packages and generated documents are customer material.
 ## Tests
 
 ```bash
-uv run pytest                        # unit + e2e (synthetic); sample-based tests run if samples/ is present
-uv run pytest -m e2e                 # end-to-end through the API and CLI
-uv run pytest -m integration         # real sample packages + reference workbook
-uv run pytest -m ollama              # live LLM check
+uv run pytest                        # unit + e2e tests (synthetic data only)
+uv run pytest -m e2e                 # end-to-end checks through the API and CLI
+uv run pytest -m ollama              # live LLM check (skips if Ollama is unreachable)
 ```

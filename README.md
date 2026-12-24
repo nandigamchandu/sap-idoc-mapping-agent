@@ -166,17 +166,16 @@ JSON); no code changes are needed. See [docs/OPERATIONS.md](docs/OPERATIONS.md#a
 ## Development
 
 ```bash
-uv run pytest                      # all tests (sample-based tests skip if samples/ is empty)
-uv run pytest -m "not integration" # without the customer sample files
-uv run pytest -m ollama            # live check against a local Ollama
-uv run pytest --cov=app            # coverage (≈96%)
+uv run pytest                      # all tests
+uv run pytest -m ollama            # live check against a local Ollama (skips if unreachable)
+uv run pytest --cov=app            # coverage (≈78%)
 uv run ruff check app tests && uv run ruff format --check app tests
 uv run mypy app                    # strict
 ```
 
-The tests use synthetic packages and a synthetic workbook template. Tests against the real
-sample packages and reference workbook (git-ignored, customer material) run when those
-files are present in `samples/`.
+The tests use synthetic data only; they never read the customer sample packages or the
+reference workbook. Excel generation, structure analysis and the review workflow currently
+have limited automated coverage.
 
 ```
 app/

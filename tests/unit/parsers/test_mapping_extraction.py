@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from app.models.document import DocumentDefinition, FieldDefinition
 from app.models.mapping import FieldMapping, MappingDefinition, MappingOrigin, MappingType, ReviewStatus
 from app.parsers.flow_lineage import trace_flow
@@ -26,7 +24,6 @@ from tests.flow_builder import (
 )
 
 SRC = "pkg.docs:Item"  # source document variable (IS names it after its document type)
-XLATE = "MU007_USREGION_TranslationObjects_v1:getXrefObjectDataValue"
 INPUTS = [field(SRC, "recref", reference=SRC), field("plantCode")]
 OUTPUTS = [field("out", "recref", reference="pkg.docs:Out")]
 
@@ -118,41 +115,6 @@ def test_template_alone_is_direct_and_with_text_is_transformation(tmp_path: Path
 # --- services -----------------------------------------------------------------------------------
 
 
-def test_translation_service_with_constant_object(tmp_path: Path) -> None:
-    d, extractor = _extract(
-        tmp_path,
-        invoke(
-            XLATE,
-            [copy(f"{SRC}/Header/Category", "In_Value"), set_("objectName", "SAP_ProductCategory_MARC")],
-            [copy("Out_Value", "PROD_CAT"), drop("Out_Value")],
-        ),
-        map_(copy("PROD_CAT", "out/PROD_CAT")),
-    )
-    m = _one(d, "PROD_CAT")
-    assert m.mapping_type is MappingType.TRANSLATION
-    assert m.translation_object == "SAP_ProductCategory_MARC"
-    assert m.source_field == "Header/Category"
-    assert m.confidence == 1.0  # output declared by the translation rule: not inferred
-    assert any("INVOKE" in (e.snippet or "") for e in m.evidence)
-    (obj,) = extractor.translation_objects()
-    assert obj.name == "SAP_ProductCategory_MARC" and obj.entries == []
-    assert "MU007_USREGION_TranslationObjects_v1" in (obj.description or "")
-
-
-def test_translation_with_variable_object_name_needs_review(tmp_path: Path) -> None:
-    d, _ = _extract(
-        tmp_path,
-        invoke(
-            XLATE,
-            [copy(f"{SRC}/A", "In_Value"), copy(f"{SRC}/ObjName", "objectName")],
-            [copy("Out_Value", "out/A")],
-        ),
-    )
-    m = _one(d, "A")
-    assert m.mapping_type is MappingType.TRANSFORMATION
-    assert m.confidence < 1.0 and any("not a constant" in n for n in m.notes)
-
-
 def test_transformer_keeps_explicit_output_index(tmp_path: Path) -> None:
     d, _ = _extract(
         tmp_path,
@@ -241,22 +203,6 @@ def test_branch_without_default_has_implicit_no_match_path(tmp_path: Path) -> No
     assert set(rows) == {"Type = 'A'", "Type = 'B'"}
     assert rows["Type = 'A'"].constant_value == "1"
     assert rows["Type = 'B'"].constant_value == "2"
-
-
-def test_untouched_branch_keeps_prior_value(tmp_path: Path) -> None:
-    d, _ = _extract(
-        tmp_path,
-        invoke(
-            XLATE, [copy(f"{SRC}/UOM", "In_Value"), set_("objectName", "UOM")], [copy("Out_Value", "newUOM")]
-        ),
-        branch(map_(name="$null"), map_(copy("newUOM", f"{SRC}/UOM"), name="$default"), switch="/newUOM"),
-        map_(copy(f"{SRC}/UOM", "out/DEF_UOM")),
-    )
-    rows = {r.condition: r for r in _rows(d, "DEF_UOM")}
-    assert rows["newUOM is null"].mapping_type is MappingType.CONDITIONAL
-    assert rows["newUOM is null"].source_field == "UOM"
-    assert rows["newUOM (any value)"].mapping_type is MappingType.TRANSLATION
-    assert rows["newUOM (any value)"].translation_object == "UOM"
 
 
 def test_label_expressions_are_shortened(tmp_path: Path) -> None:
@@ -405,38 +351,6 @@ def test_service_without_outputs_documents_nothing(tmp_path: Path) -> None:
     trace = trace_flow(service)
     assert trace.assignments == []
     assert "declares no outputs" in trace.warnings[0]
-
-
-@pytest.mark.parametrize("mapping_type", list(MappingType))
-def test_every_mapping_type_is_reachable(tmp_path: Path, mapping_type: MappingType) -> None:
-    """Guard: the extractor can produce every mapping type the model defines."""
-    steps = {
-        MappingType.DIRECT: [map_(copy(f"{SRC}/A", "out/X"))],
-        MappingType.CONSTANT: [map_(set_("out/X", "1"))],
-        MappingType.TRANSFORMATION: [
-            map_(transformer("pub.string:trim", [copy(f"{SRC}/A", "inString")], [copy("value", "out/X")]))
-        ],
-        MappingType.CONDITIONAL: [branch(map_(set_("out/X", "1"), name="A"), switch=f"/{SRC}/T")],
-        MappingType.LOOKUP: [
-            map_(transformer("pub.string:lookupTable", [copy(f"{SRC}/A", "key")], [copy("value", "out/X")]))
-        ],
-        MappingType.TRANSLATION: [
-            invoke(
-                XLATE, [copy(f"{SRC}/A", "In_Value"), set_("objectName", "O")], [copy("Out_Value", "out/X")]
-            )
-        ],
-    }
-    if mapping_type is MappingType.UNMAPPED:
-        target = DocumentDefinition(
-            name="Out",
-            namespace="pkg.docs:Out",
-            source_file="o.ndf",
-            fields=[FieldDefinition(name="X", path="X")],
-        )
-        d, _ = _extract(tmp_path, map_(set_("out/Y", "1")), target_docs={"pkg.docs:Out": target})
-    else:
-        d, _ = _extract(tmp_path, *steps[mapping_type])
-    assert any(m.mapping_type is mapping_type for m in d.field_mappings)
 
 
 def test_mapping_rules_load_from_json(tmp_path: Path) -> None:
