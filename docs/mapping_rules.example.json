@@ -1,0 +1,46 @@
+{
+  "translation_services": [
+    {
+      "service": "MU007_USREGION_TranslationObjects_v1:getXrefObjectDataValue",
+      "object_param": "objectName",
+      "value_param": "In_Value",
+      "output_param": "Out_Value",
+      "defined_in_package": "MU007_USREGION_TranslationObjects_v1"
+    }
+  ],
+  "lookup_services": [
+    {
+      "service": "pub.string:lookupTable",
+      "key_param": "key",
+      "table_param": "lookupTable",
+      "output_param": "value"
+    }
+  ],
+  "passthrough_services": [
+    {
+      "service": "pub.list:appendToDocumentList",
+      "output_param": "toList",
+      "input_params": [
+        "toList",
+        "fromList",
+        "fromItem"
+      ]
+    },
+    {
+      "service": "pub.list:appendToStringList",
+      "output_param": "toList",
+      "input_params": [
+        "toList",
+        "fromList",
+        "fromItem"
+      ]
+    }
+  ],
+  "flat_file_system_fields": [
+    "@record-id",
+    "@segment-id",
+    "@area",
+    "@position",
+    "@record-count"
+  ]
+}

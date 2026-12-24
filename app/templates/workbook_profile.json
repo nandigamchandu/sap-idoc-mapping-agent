@@ -1,0 +1,43 @@
+{
+  "mapping_template_sheet": "HCS_ItemMaster_to_MARC",
+  "mapping_layout": {
+    "header_rows": 3,
+    "group_row": 2,
+    "section_style_row": 15,
+    "data_style_row": 25,
+    "columns": {
+      "expected_headers": {
+        "A": "Data Element",
+        "C": "IDOC Segment",
+        "D": "Idoc Field Name",
+        "N": "UDM Field",
+        "O": "Comments / Valid Values",
+        "P": "Field Name",
+        "Q": "Position",
+        "R": "Field Type"
+      }
+    }
+  },
+  "mapping_sheets": [
+    {
+      "sheet": "HCS_ItemMaster_to_MARC",
+      "service": "targetMARC.maps:mapSyncItemV9ToTargetMarc",
+      "upstream_services": ["sourceSAP.maps:mapZMATMA05ToSyncItemMasterUDM"],
+      "control_section": {"title": "UDM Control", "target_marker": "ApplicationArea"},
+      "data_section_title": "UDM Data"
+    },
+    {
+      "sheet": "HCS_ItemClassification_to_MARC",
+      "service": "targetMARC.maps:mapSyncItemClassificationV9ToTargetMarc",
+      "upstream_services": ["sourceSAP.maps:mapCLFMAS01ToSyncItemMasterUDM"],
+      "control_section": {"title": "UDM Control", "target_marker": "ApplicationArea"},
+      "data_section_title": "UDM Data"
+    }
+  ],
+  "record_sheets": [
+    {"sheet": "MARC Header", "service": "targetMARC:processSweepItemMaster", "record_name": "TRNH"},
+    {"sheet": "MARC Trailer", "service": "targetMARC:processSweepItemMaster", "record_name": "TRLR"}
+  ],
+  "translation": {"sheet": "Translation objects"},
+  "revisions": {"sheet": "Revisions"}
+}

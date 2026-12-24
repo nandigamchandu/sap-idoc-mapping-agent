@@ -1,0 +1,31 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Runtime working data (uploaded packages, extracted files, generated workbooks)
+var/
+
+# Customer reference material and sample packages may contain business data.
+# Keep them local unless explicitly cleared for version control.
+samples/*.xlsx
+samples/sample_packages/*
+!samples/sample_packages/.gitkeep
