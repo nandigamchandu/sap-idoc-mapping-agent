@@ -44,6 +44,7 @@ class StageError(DomainModel):
 class JobRecord(DomainModel):
     job_id: StrictStr = Field(pattern=r"^[0-9a-f]{32}$")
     source_archive: StrictStr | None = None
+    source_archives: list[StrictStr] = Field(default_factory=list)
     status: JobStatus = JobStatus.UPLOADED
     current_stage: WorkflowStage | None = None
     analysis_run: int = Field(

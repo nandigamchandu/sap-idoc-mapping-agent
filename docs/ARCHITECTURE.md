@@ -26,11 +26,11 @@ ZIP ─► upload ─►  │ zip_extraction → package_classification → arti
 
 | Layer | Modules | Notes |
 |---|---|---|
-| File processing | `parsers/zip_parser.py`, `parsers/inventory.py` | Safe extraction; every file classified, nothing silently dropped |
+| File processing | `parsers/zip_parser.py`, `parsers/inventory.py` | Safe extraction of one or more ZIPs per job (one folder each, shared limits); every file classified, nothing silently dropped |
 | IS formats | `parsers/is_values_parser.py`, `manifest_parser.py`, `document_type_parser.py`, `flow_parser.py`, `flow_path.py` | Formats checked against real exports before parsers were written |
 | Generic formats | `parsers/xml_parser.py`, `xsd_parser.py`, `json_parser.py`, `excel_parser.py` | XXE-safe XML; XSD / JSON Schema → document structures |
 | Extraction | `parsers/flow_lineage.py`, `mapping_extractor.py`, `mapping_rules.py`, `sap_idoc_parser.py`, `webmethods_parser.py` | Symbolic execution → `FieldMapping`s with evidence |
-| Agents | `agents/structure_analyzer.py`, `mapping_analyzer.py`, `transformation_analyzer.py`, `validation_agent.py`, `review_handler.py` | Only `transformation_analyzer` uses an LLM |
+| Agents | `agents/structure_analyzer.py`, `mapping_analyzer.py`, `transformation_analyzer.py`, `guardrails.py`, `validation_agent.py`, `review_handler.py` | Only `transformation_analyzer` uses an LLM; every LLM guardrail is in `guardrails.py` |
 | Workflow | `graph/state.py`, `nodes.py`, `edges.py`, `workflow.py`, `services/mapping_service.py` | Typed state; background runs; resume after restart |
 | Output | `excel/*`, `services/excel_service.py` | Template-driven; fidelity check |
 | API | `api/*`, `main.py` | FastAPI, Pydantic request/response models |
@@ -95,7 +95,9 @@ drop. Mapping IDs are a stable hash, so re-running extraction keeps the same IDs
 variable that service B reads (e.g. IDoc → `SyncItemMaster` canonical → MARC). Rows are
 joined field by field, and each joined row references both underlying mappings.
 
-## LLM use and guardrails (`agents/transformation_analyzer.py`)
+## LLM use and guardrails (`agents/guardrails.py`, used by `agents/transformation_analyzer.py`)
+
+All rules limiting what the LLM may do or say are in one module, [agents/guardrails.py](../app/agents/guardrails.py), so they can be reviewed together.
 
 - **Scope:** plain-English descriptions of `transformation` and `lookup` expressions only. Stored as `ai_description` with status `unreviewed`. The mapping is never changed.
 - **Prompt:** the expression only (in [llm/prompts/](../app/llm/prompts/)), so one description applies to every row with that expression. The prompt version (a hash) is stored.

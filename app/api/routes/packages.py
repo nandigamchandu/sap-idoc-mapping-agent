@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, File, Path, Query, Response, UploadFile, status
+from fastapi import APIRouter, File, Path, Query, Request, Response, UploadFile, status
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.api.dependencies import MappingServiceDep, PackageServiceDep
 from app.api.schemas.health import ErrorResponse
 from app.api.schemas.packages import PackageInventoryResponse, PackageUploadResponse
+from app.core.exceptions import InvalidUploadError
 from app.models.package import ArtifactKind, SupportStatus
 from app.services.package_service import JOB_ID_PATTERN
 
@@ -29,11 +31,27 @@ _ERRORS: dict[int | str, dict[str, object]] = {
     responses=_ERRORS,
 )
 async def upload_package(
+    request: Request,
     service: PackageServiceDep,
-    file: Annotated[UploadFile, File(description="webMethods package export (.zip)")],
+    files: Annotated[
+        list[UploadFile],
+        File(
+            description="One or more webMethods package exports (.zip), e.g. a package and the "
+            "packages it depends on. They are analysed together as one job. "
+            "In Swagger UI, use 'Add item' to choose more files."
+        ),
+    ] = [],  # noqa: B006 - FastAPI copies defaults per request
 ) -> PackageUploadResponse:
-    """Validate, safely extract and inventory a webMethods package ZIP. Returns the processing ID."""
-    inventory = await service.ingest_upload(file)
+    """Validate, safely extract and inventory one or more webMethods package ZIPs as a single job.
+
+    Returns the processing ID. Size limits apply to all files together.
+    """
+    # Older clients send the single-file field name 'file'; accepted but kept out of the docs.
+    legacy = [f for f in (await request.form()).getlist("file") if isinstance(f, StarletteUploadFile)]
+    uploads = [*files, *legacy]
+    if not uploads:
+        raise InvalidUploadError("No file uploaded: send one or more ZIPs in the 'files' form field")
+    inventory = await service.ingest_uploads(list(uploads))
     return PackageUploadResponse.from_inventory(inventory)
 
 

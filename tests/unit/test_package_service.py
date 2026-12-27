@@ -11,7 +11,7 @@ from app.core.exceptions import InvalidUploadError, JobNotFoundError, UnsafeArch
 from app.models.workflow_state import JobRecord, JobStatus
 from app.services.package_service import JobStorage, PackageService, sanitize_filename
 from tests.conftest import make_settings
-from tests.package_builder import build_zip, standard_package_files
+from tests.package_builder import DEP_PKG, PKG, build_zip, dependency_package_files, standard_package_files
 
 
 class FakeUpload:
@@ -148,3 +148,63 @@ def test_storage_paths_stay_inside_jobs_dir(tmp_path: Path) -> None:
     storage = JobStorage(tmp_path)
     job_id = storage.new_job_id()
     assert storage.extracted_dir(job_id).resolve().is_relative_to(storage.jobs_dir)
+
+
+# --- several archives in one job ------------------------------------------------------------------
+
+
+async def test_ingest_several_archives_as_one_job(service: PackageService) -> None:
+    inventory = await service.ingest_uploads(
+        [
+            FakeUpload(build_zip(standard_package_files()), "main.zip"),
+            FakeUpload(build_zip(dependency_package_files()), "dep.zip"),
+        ]
+    )
+    assert {p.package_name for p in inventory.packages} == {PKG, DEP_PKG}
+    assert inventory.source_archive == "main.zip"
+    assert inventory.source_archives == ["main.zip", "dep.zip"]
+    job_dir = service.storage.job_dir(inventory.job_id)
+    assert (job_dir / "extracted" / "main" / "manifest.v3").is_file()
+    assert (job_dir / "extracted" / "dep" / "ns" / DEP_PKG).is_dir()
+    assert not list(job_dir.glob("upload*.zip"))  # storage policy
+    assert service.storage.load_record(inventory.job_id).source_archives == ["main.zip", "dep.zip"]
+    dep_artifacts = [a for a in inventory.artifacts if a.package_name == DEP_PKG]
+    assert dep_artifacts and all(a.relative_path.startswith("dep/") for a in dep_artifacts)
+
+
+async def test_same_package_twice_is_rejected(service: PackageService) -> None:
+    data = build_zip(dependency_package_files())
+    with pytest.raises(InvalidUploadError, match=f"Package uploaded more than once: {DEP_PKG}"):
+        await service.ingest_uploads([FakeUpload(data, "a.zip"), FakeUpload(data, "b.zip")])
+    assert _jobs(service) == []
+
+
+async def test_same_filename_twice_is_rejected(service: PackageService) -> None:
+    data = build_zip(standard_package_files())
+    with pytest.raises(InvalidUploadError, match=r"more than once: PKG\.zip, pkg\.zip"):
+        await service.ingest_uploads([FakeUpload(data, "pkg.zip"), FakeUpload(data, "PKG.zip")])
+    assert _jobs(service) == []
+
+
+async def test_file_count_limit(tmp_path: Path) -> None:
+    service = PackageService(make_settings(work_dir=tmp_path / "var", max_upload_files=2))
+    data = build_zip(standard_package_files())
+    with pytest.raises(InvalidUploadError, match="Too many files"):
+        await service.ingest_uploads([FakeUpload(data, f"{i}.zip") for i in range(3)])
+    with pytest.raises(InvalidUploadError, match="No file"):
+        await service.ingest_uploads([])
+
+
+async def test_size_limit_covers_all_files_together(service: PackageService) -> None:
+    half = b"x" * (600 * 1024)  # each under the 1 MB limit, together over it
+    with pytest.raises(UploadTooLargeError):
+        await service.ingest_uploads([FakeUpload(half, "a.zip"), FakeUpload(half, "b.zip")])
+    assert _jobs(service) == []
+
+
+async def test_bad_second_archive_is_named(service: PackageService) -> None:
+    with pytest.raises(InvalidUploadError, match=r"^broken\.zip: .*not a valid ZIP"):
+        await service.ingest_uploads(
+            [FakeUpload(build_zip(standard_package_files()), "ok.zip"), FakeUpload(b"nope", "broken.zip")]
+        )
+    assert _jobs(service) == []

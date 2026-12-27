@@ -46,8 +46,9 @@ All settings are environment variables (or `.env`); [.env.example](../.env.examp
 | `APP_ENV` | `local` | `local`, `dev`, `test`, `prod` |
 | `LOG_LEVEL` / `LOG_FORMAT` | `INFO` / `console` | Use `LOG_FORMAT=json` for log shipping |
 | `WORK_DIR` | `./var` | Jobs and `checkpoints.sqlite` |
-| `MAX_UPLOAD_SIZE_MB` | `100` | Rejected from `Content-Length` before the body is read |
-| `MAX_EXTRACTED_SIZE_MB` / `MAX_ARCHIVE_ENTRIES` / `MAX_COMPRESSION_RATIO` | `500` / `20000` / `200` | Zip-bomb limits |
+| `MAX_UPLOAD_SIZE_MB` | `100` | All files of one upload together; rejected from `Content-Length` before the body is read |
+| `MAX_UPLOAD_FILES` | `20` | ZIPs per upload |
+| `MAX_EXTRACTED_SIZE_MB` / `MAX_ARCHIVE_ENTRIES` / `MAX_COMPRESSION_RATIO` | `500` / `20000` / `200` | Zip-bomb limits (size and entries across all ZIPs of an upload) |
 | `MAX_PARSE_FILE_SIZE_MB` | `50` | Larger files are inventoried but not parsed |
 | `JOB_RETENTION_HOURS` / `CLEANUP_INTERVAL_MINUTES` | `24` / `60` | Storage policy (below) |
 | `LLM_PROVIDER` | `ollama` | `ollama` or `azure_openai` |
@@ -82,9 +83,9 @@ Two JSON files carry the project conventions; no code changes are needed.
 Uploaded packages and generated documents are customer material.
 
 - **Where data lives:**
-  - per job, `WORK_DIR/jobs/<job_id>/`: `job.json`, `extracted/`, `inventory.json`, `extraction.json`, `mappings.json`, `llm_interpretations.json`, `mapping_specification.xlsx`;
+  - per job, `WORK_DIR/jobs/<job_id>/`: `job.json`, `extracted/` (one sub-folder per ZIP when several were uploaded), `inventory.json`, `extraction.json`, `mappings.json`, `llm_interpretations.json`, `mapping_specification.xlsx`;
   - workflow state in `WORK_DIR/checkpoints.sqlite`.
-- **The uploaded ZIP** is deleted as soon as it's extracted.
+- **Uploaded ZIPs** are deleted as soon as they're extracted.
 - **Retention:** jobs older than `JOB_RETENTION_HOURS` are purged at startup and every `CLEANUP_INTERVAL_MINUTES`. Their files *and* workflow checkpoints are removed. Running jobs are skipped.
 - **On demand:** `DELETE /api/v1/packages/{job_id}` removes everything for a job immediately.
 - **Local LLM:** with Ollama, nothing leaves the machine. With Azure OpenAI, transformation expressions (not whole packages) are sent to your deployment.

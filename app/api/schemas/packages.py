@@ -12,6 +12,7 @@ class PackageUploadResponse(BaseModel):
 
     job_id: str
     source_archive: str
+    source_archives: list[str]
     packages: list[PackageMetadata]
     artifact_count: int
     counts_by_kind: dict[str, int]
@@ -23,6 +24,7 @@ class PackageUploadResponse(BaseModel):
         return cls(
             job_id=inventory.job_id,
             source_archive=inventory.source_archive,
+            source_archives=inventory.source_archives or [inventory.source_archive],
             packages=inventory.packages,
             artifact_count=len(inventory.artifacts),
             counts_by_kind=inventory.count_by_kind(),

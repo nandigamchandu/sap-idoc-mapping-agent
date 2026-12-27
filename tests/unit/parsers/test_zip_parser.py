@@ -9,8 +9,14 @@ from pathlib import Path
 import pytest
 
 from app.core.exceptions import InvalidUploadError, UnsafeArchiveError
-from app.parsers.zip_parser import ArchiveLimits, extract_zip_safely, normalize_entry_name
-from tests.package_builder import build_zip, standard_package_files
+from app.parsers.zip_parser import (
+    ArchiveLimits,
+    archive_folder_names,
+    extract_archives_safely,
+    extract_zip_safely,
+    normalize_entry_name,
+)
+from tests.package_builder import build_zip, dependency_package_files, standard_package_files
 
 LIMITS = ArchiveLimits(max_extracted_bytes=10 * 1024 * 1024, max_entries=1000, max_compression_ratio=200)
 
@@ -157,3 +163,60 @@ def test_refuses_non_empty_destination(tmp_path: Path) -> None:
     (dest / "existing").write_text("x")
     with pytest.raises(ValueError, match="must be empty"):
         extract_zip_safely(_zip_path(tmp_path, {"a": "1"}), dest, LIMITS)
+
+
+# --- several archives -----------------------------------------------------------------------------
+
+
+def _named_zip(tmp_path: Path, name: str, files: dict[str, bytes | str]) -> tuple[Path, str]:
+    path = tmp_path / f"in_{name}"
+    path.write_bytes(build_zip(files))
+    return path, name
+
+
+def test_single_archive_extracts_directly(tmp_path: Path) -> None:
+    archive = _named_zip(tmp_path, "pkg.zip", standard_package_files())
+    extract_archives_safely([archive], tmp_path / "out", LIMITS)
+    assert (tmp_path / "out" / "manifest.v3").is_file()
+
+
+def test_several_archives_get_one_folder_each(tmp_path: Path) -> None:
+    archives = [
+        _named_zip(tmp_path, "Main Pkg.zip", standard_package_files()),
+        _named_zip(tmp_path, "dep.zip", dependency_package_files()),
+        _named_zip(tmp_path, "same-paths.zip", {"manifest.v3": "<Values/>"}),
+    ]
+    results = extract_archives_safely(archives, tmp_path / "out", LIMITS)
+    assert [r.root.name for r in results] == ["Main_Pkg", "dep", "same-paths"]
+    assert (tmp_path / "out" / "Main_Pkg" / "manifest.v3").is_file()
+    assert (tmp_path / "out" / "same-paths" / "manifest.v3").is_file()  # same path, no collision
+    assert (tmp_path / "out" / "dep" / "ns").is_dir()
+
+
+def test_failing_archive_is_named_and_nothing_is_left(tmp_path: Path) -> None:
+    archives = [
+        _named_zip(tmp_path, "good.zip", standard_package_files()),
+        _named_zip(tmp_path, "evil.zip", {"../escape.txt": "x"}),
+    ]
+    with pytest.raises(UnsafeArchiveError, match=r"^evil\.zip: "):
+        extract_archives_safely(archives, tmp_path / "out", LIMITS)
+    assert not (tmp_path / "out").exists()
+
+
+def test_limits_apply_to_all_archives_together(tmp_path: Path) -> None:
+    limits = ArchiveLimits(max_extracted_bytes=1500, max_entries=1000, max_compression_ratio=200)
+    archives = [_named_zip(tmp_path, f"{i}.zip", {"a.txt": "x" * 1000}) for i in range(2)]
+    extract_archives_safely(archives[:1], tmp_path / "one", limits)  # each alone fits
+    with pytest.raises(UnsafeArchiveError):
+        extract_archives_safely(archives, tmp_path / "both", limits)
+    assert not (tmp_path / "both").exists()
+
+
+def test_archive_folder_names_are_safe_and_distinct() -> None:
+    assert archive_folder_names(["a.zip", "A.ZIP", "a b.zip", "../x.zip", "...zip"]) == [
+        "a",
+        "A_2",
+        "a_b",
+        "x",
+        "archive",
+    ]

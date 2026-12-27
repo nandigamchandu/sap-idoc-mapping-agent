@@ -40,7 +40,7 @@ There are two ways to use it:
 | | When | Command |
 |---|---|---|
 | **API + review** | Team use; flagged rows reviewed by an analyst | `uv run uvicorn app.main:app` |
-| **CLI** | Batch or offline; flagged rows left as REQUIRES REVIEW in the workbook | `uv run python -m app.cli generate <package>.zip --out spec.xlsx` |
+| **CLI** | Batch or offline; flagged rows left as REQUIRES REVIEW in the workbook | `uv run python -m app.cli generate <package>.zip [<more>.zip …] --out spec.xlsx` |
 
 ---
 
@@ -49,8 +49,10 @@ There are two ways to use it:
 ```bash
 API=http://localhost:8000
 
-# 1. Upload a package export (ZIP). Returns a job_id and a file inventory summary.
-curl -F "file=@MyPackage.zip" $API/api/v1/packages/upload
+# 1. Upload one or more package exports (ZIP). Returns a job_id and a file inventory summary.
+curl -F "files=@MyPackage.zip" $API/api/v1/packages/upload
+#    Several ZIPs are analysed together as one job, e.g. a package plus the packages it depends on:
+curl -F "files=@MyPackage.zip" -F "files=@MyTranslations.zip" -F "files=@MyDocTypes.zip" $API/api/v1/packages/upload
 JOB=<job_id>
 
 # 2. Start the analysis (runs in the background)
@@ -82,7 +84,7 @@ curl -X DELETE $API/api/v1/packages/$JOB
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/v1/packages/upload` | Validate, safely extract and inventory a package ZIP |
+| `POST /api/v1/packages/upload` | Validate, safely extract and inventory one or more package ZIPs (form field `files`, repeatable; `file` also accepted) as one job |
 | `GET /api/v1/packages/{job_id}/inventory` | Every file, its kind, and whether it was parsed (filter: `kind`, `support_status`) |
 | `DELETE /api/v1/packages/{job_id}` | Remove a job's files, analysis, workbook and workflow state |
 | `POST /api/v1/mappings/analyze/{job_id}` | Start or restart the analysis workflow |
@@ -131,6 +133,7 @@ translation values from packages that weren't uploaded.
 # Package -> workbook (+ analysis JSON), no server, no review pause
 uv run python -m app.cli generate MyPackage.zip --out var/exports/spec.xlsx --json var/exports/analysis.json
 uv run python -m app.cli generate MyPackage.zip --out spec.xlsx --no-llm     # deterministic only
+uv run python -m app.cli generate MyPackage.zip MyDependency.zip --out spec.xlsx   # several packages, one job
 
 # Deterministic extraction only, as JSON
 uv run python -m app.cli extract MyPackage.zip --out var/analysis.json
@@ -156,7 +159,8 @@ The main ones:
 | `MAPPING_RULES_PATH` | built-in | Translation / lookup / list services to recognise; see [docs/mapping_rules.example.json](docs/mapping_rules.example.json) |
 | `WORK_DIR` | `./var` | Job storage and workflow checkpoints |
 | `JOB_RETENTION_HOURS` | `24` | Jobs are deleted after this time |
-| `MAX_UPLOAD_SIZE_MB` | `100` | Plus archive-safety limits; see OPERATIONS |
+| `MAX_UPLOAD_SIZE_MB` | `100` | All files of one upload together. Plus archive-safety limits; see OPERATIONS |
+| `MAX_UPLOAD_FILES` | `20` | ZIPs per upload |
 
 To adapt to another project, edit the workbook profile and the mapping rules (both
 JSON); no code changes are needed. See [docs/OPERATIONS.md](docs/OPERATIONS.md#adapting-to-another-project).
@@ -181,7 +185,7 @@ have limited automated coverage.
 app/
   api/         FastAPI routes, schemas, middleware (request IDs, upload limits)
   parsers/     ZIP safety, inventory, IS formats, flow parsing, lineage tracing, extraction
-  agents/      structure analysis, lineage join, LLM descriptions (guard-railed), validation, review
+  agents/      structure analysis, lineage join, LLM descriptions, LLM guardrails (guardrails.py), validation, review
   graph/       LangGraph state, nodes, routing, workflow
   excel/       workbook profile, sheet writers, template fidelity check
   services/    upload/jobs, workflow runner, artifacts, Excel export, cleanup
@@ -191,7 +195,8 @@ app/
 
 ## Known limitations
 
-- **Missing dependency packages.** Translation values, canonical document types, IDoc definitions (field types and lengths) and flat file schemas often live in packages the upload depends on. Upload those packages in the same ZIP to fill the gaps.
+- **Missing dependency packages.** Translation values, canonical document types, IDoc definitions (field types and lengths) and flat file schemas often live in packages the upload depends on. Upload those packages too, as extra ZIPs in the same upload (or in the same ZIP), to fill the gaps.
+- **Same service in several uploaded packages.** The workbook profile names services by namespace suffix. If two uploaded packages both contain a match, the first in alphabetical order is used and the workbook status says so; use the full namespace in the profile to choose.
 - **Lineage stays within one service.** A value set by a *calling* service (for example a plant code translated before a map is invoked) shows as an input of the map.
 - **Flat File Schema definitions** are stored by Integration Server as an encoded binary blob and aren't decoded. Field positions are taken from document-type field order and flagged where ambiguous.
 - **Single process.** Run one server process per work directory (see OPERATIONS).

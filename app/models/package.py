@@ -105,10 +105,15 @@ class PackageMetadata(DomainModel):
 
 
 class PackageInventory(DomainModel):
-    """Everything found in one uploaded archive, including what could not be handled."""
+    """Everything found in the uploaded archive(s), including what could not be handled."""
 
     job_id: StrictStr
-    source_archive: StrictStr = Field(description="Original upload filename (display only).")
+    source_archive: StrictStr = Field(
+        description="Original upload filename (display only); the first one when several were uploaded."
+    )
+    source_archives: list[StrictStr] = Field(
+        default_factory=list, description="All uploaded filenames, in upload order (display only)."
+    )
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     packages: list[PackageMetadata] = Field(default_factory=list)
     artifacts: list[ArtifactMetadata] = Field(default_factory=list)

@@ -49,7 +49,8 @@ class Settings(BaseSettings):
 
     # --- Storage -----------------------------------------------------------
     work_dir: Path = Path("./var")
-    max_upload_size_mb: int = Field(default=100, gt=0, le=2048)
+    max_upload_size_mb: int = Field(default=100, gt=0, le=2048)  # all files of one upload together
+    max_upload_files: int = Field(default=20, gt=0, le=200)
     job_retention_hours: int = Field(default=24, gt=0)
     cleanup_interval_minutes: int = Field(default=60, gt=0)
 

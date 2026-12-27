@@ -8,7 +8,8 @@ from typing import Any
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.messages import BaseMessage
 
-from app.agents.transformation_analyzer import TransformationInterpreter, ungrounded_tokens
+from app.agents.guardrails import ungrounded_tokens
+from app.agents.transformation_analyzer import TransformationInterpreter
 from app.llm.provider_factory import OllamaProvider
 from app.models.mapping import (
     AIAnnotationStatus,

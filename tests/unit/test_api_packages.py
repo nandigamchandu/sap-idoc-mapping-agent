@@ -10,7 +10,7 @@ from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from app.llm.provider_factory import OllamaProvider
 from app.main import create_app
 from tests.conftest import make_settings
-from tests.package_builder import PKG, build_zip, standard_package_files
+from tests.package_builder import DEP_PKG, PKG, build_zip, dependency_package_files, standard_package_files
 
 
 @pytest.fixture
@@ -85,4 +85,19 @@ def test_upload_rejects_oversized_file(client: TestClient) -> None:
 
 
 def test_upload_requires_file_field(client: TestClient) -> None:
-    assert client.post("/api/v1/packages/upload").status_code == 422
+    assert client.post("/api/v1/packages/upload").status_code == 400  # no ZIP in files/file
+
+
+def test_upload_several_zips_as_one_job(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/packages/upload",
+        files=[
+            ("files", ("main.zip", build_zip(standard_package_files()), "application/zip")),
+            ("files", ("dep.zip", build_zip(dependency_package_files()), "application/zip")),
+        ],
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["source_archive"] == "main.zip"
+    assert body["source_archives"] == ["main.zip", "dep.zip"]
+    assert {p["package_name"] for p in body["packages"]} == {PKG, DEP_PKG}

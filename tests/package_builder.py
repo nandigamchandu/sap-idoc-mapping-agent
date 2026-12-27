@@ -173,3 +173,16 @@ def build_zip(files: dict[str, bytes | str], *, compression: int = zipfile.ZIP_D
 def write_zip(path: Path, files: dict[str, bytes | str]) -> Path:
     path.write_bytes(build_zip(files))
     return path
+
+
+DEP_PKG = "TestDepPkg_v1"
+
+
+def dependency_package_files(name: str = DEP_PKG) -> dict[str, bytes]:
+    """A second package laid out like a real IS export: ns/ only, no manifest."""
+    files = {
+        f"ns/{name}/node.idf": FOLDER_IDF,
+        f"ns/{name}/docs/node.idf": FOLDER_IDF,
+        f"ns/{name}/docs/LookupDoc/node.ndf": DOCTYPE_NDF,
+    }
+    return {k: v.encode("utf-8") for k, v in files.items()}

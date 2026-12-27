@@ -63,6 +63,9 @@ def test_package_roots() -> None:
     assert find_package_roots([p("Pkg/ns/A/node.idf")]) == [p("Pkg")]
     assert find_package_roots([p("ns/A/node.idf")]) == [p(".")]
     assert find_package_roots([p("docs/readme.txt")]) == []
+    # Several archives, one folder each: manifest and ns-only layouts mixed.
+    mixed = [p("main/manifest.v3"), p("main/ns/A/node.idf"), p("dep/ns/B/node.idf"), p("dep2/B2/ns/C/x")]
+    assert find_package_roots(mixed) == [p("dep"), p("dep2/B2"), p("main")]
 
 
 # --- classification -----------------------------------------------------------------------------

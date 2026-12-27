@@ -3,6 +3,9 @@
     # Full pipeline: package ZIP -> mapping specification workbook (+ JSON analysis)
     uv run python -m app.cli generate samples/sample_packages/<package>.zip --out var/exports/spec.xlsx
 
+    # Several ZIPs analysed together (e.g. a package plus the packages it depends on)
+    uv run python -m app.cli generate main.zip dependency1.zip dependency2.zip --out spec.xlsx
+
     # Deterministic extraction only (no LLM, no workbook)
     uv run python -m app.cli extract samples/sample_packages/<package>.zip --out var/analysis.json
 
@@ -30,7 +33,7 @@ from app.models.workflow_state import JobStatus
 from app.parsers.inventory import build_inventory
 from app.parsers.mapping_rules import load_mapping_rules
 from app.parsers.webmethods_parser import extract_mappings, parse_package
-from app.parsers.zip_parser import ArchiveLimits, extract_zip_safely
+from app.parsers.zip_parser import ArchiveLimits, extract_archives_safely
 
 
 class _FileUpload:
@@ -63,7 +66,7 @@ def _print_summary(result: MappingAnalysisResult) -> None:
             print(f"[error] {issue.source_file}: {issue.message}")
 
 
-def _extract(archive: Path, out: Path | None) -> int:
+def _extract(archives: list[Path], out: Path | None) -> int:
     settings = get_settings()
     limits = ArchiveLimits(
         max_extracted_bytes=settings.max_extracted_size_bytes,
@@ -71,14 +74,16 @@ def _extract(archive: Path, out: Path | None) -> int:
         max_compression_ratio=settings.max_compression_ratio,
     )
     with tempfile.TemporaryDirectory(prefix="wm-extract-") as tmp:
-        extracted = extract_zip_safely(archive, Path(tmp) / "extracted", limits)
+        root = Path(tmp) / "extracted"
+        extract_archives_safely([(a, a.name) for a in archives], root, limits)
         inventory = build_inventory(
-            extracted.root,
+            root,
             job_id="0" * 32,
-            source_archive=archive.name,
+            source_archive=archives[0].name,
+            source_archives=[a.name for a in archives],
             max_parse_bytes=settings.max_parse_file_size_bytes,
         )
-        parsed = parse_package(extracted.root, inventory, max_bytes=settings.max_parse_file_size_bytes)
+        parsed = parse_package(root, inventory, max_bytes=settings.max_parse_file_size_bytes)
         result = extract_mappings(parsed, load_mapping_rules(settings.mapping_rules_path))
     _print_summary(result)
     if out is not None:
@@ -88,7 +93,7 @@ def _extract(archive: Path, out: Path | None) -> int:
     return 0
 
 
-async def _generate(archive: Path, out: Path, json_out: Path | None, use_llm: bool | None) -> int:
+async def _generate(archives: list[Path], out: Path, json_out: Path | None, use_llm: bool | None) -> int:
     # Imported here so `extract` stays light.
     from app.services.artifact_store import ArtifactStore
     from app.services.excel_service import ExcelService
@@ -102,11 +107,12 @@ async def _generate(archive: Path, out: Path, json_out: Path | None, use_llm: bo
             overrides["llm_interpretation_enabled"] = use_llm
         settings = Settings.model_validate({**base.model_dump(), **overrides})
         packages = PackageService(settings)
-        upload = _FileUpload(archive)
+        uploads = [_FileUpload(a) for a in archives]
         try:
-            job_id = (await packages.ingest_upload(upload)).job_id
+            job_id = (await packages.ingest_uploads(list(uploads))).job_id
         finally:
-            upload.close()
+            for upload in uploads:
+                upload.close()
         artifacts = ArtifactStore(packages.storage, max_parse_bytes=settings.max_parse_file_size_bytes)
         rules = load_mapping_rules(settings.mapping_rules_path)
         excel = ExcelService(settings, artifacts, rules)
@@ -156,11 +162,17 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     extract = sub.add_parser("extract", help="Deterministic extraction to JSON (no LLM, no workbook)")
-    extract.add_argument("archive", type=Path)
+    extract.add_argument("archives", type=Path, nargs="+", metavar="archive", help="Package ZIP(s)")
     extract.add_argument("--out", type=Path, default=None, help="Write the full analysis as JSON")
 
     generate = sub.add_parser("generate", help="Full workflow: package ZIP -> mapping specification workbook")
-    generate.add_argument("archive", type=Path)
+    generate.add_argument(
+        "archives",
+        type=Path,
+        nargs="+",
+        metavar="archive",
+        help="Package ZIP(s); several are analysed together (main package first)",
+    )
     generate.add_argument("--out", type=Path, required=True, help="Workbook path (.xlsx)")
     generate.add_argument("--json", type=Path, default=None, help="Also write the analysis as JSON")
     llm = generate.add_mutually_exclusive_group()
@@ -176,12 +188,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     configure_logging(get_settings().model_copy(update={"log_level": "WARNING"}))
     try:
-        if args.command == "extract":
-            return _extract(args.archive, args.out)
-        if not args.archive.is_file():
-            print(f"error: {args.archive} not found", file=sys.stderr)
+        missing = [a for a in args.archives if not a.is_file()]
+        if missing:
+            print(f"error: {', '.join(map(str, missing))} not found", file=sys.stderr)
             return 1
-        return asyncio.run(_generate(args.archive, args.out, args.json, args.use_llm))
+        if args.command == "extract":
+            return _extract(args.archives, args.out)
+        return asyncio.run(_generate(args.archives, args.out, args.json, args.use_llm))
     except AppError as exc:
         print(f"error: {exc.message}", file=sys.stderr)
         return 1

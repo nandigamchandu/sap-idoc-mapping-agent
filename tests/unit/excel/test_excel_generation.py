@@ -80,3 +80,21 @@ def test_service_matching() -> None:
     assert service_matches("Pkg_v1.targetMARC.maps:mapX", "Pkg_v1.targetMARC.maps:mapX")
     assert not service_matches("Pkg_v1.targetMARC.maps:mapXY", "maps:mapX")
     assert not service_matches("Pkg_v1.othertargetMARC.maps:mapX", "targetMARC.maps:mapX")
+
+
+def test_ambiguous_profile_service_is_reported() -> None:
+    from app.models.flow import FlowService
+    from app.services.excel_service import _find_service
+
+    def svc(ns: str) -> FlowService:
+        return FlowService(namespace=ns, flow_file="flow.xml")
+
+    services = {ns: svc(ns) for ns in ("B_v1.targetMARC.maps:mapX", "A_v1.targetMARC.maps:mapX", "C:other")}
+    warnings: list[str] = []
+    found = _find_service(services, "targetMARC.maps:mapX", warnings)
+    assert found is not None and found.namespace == "A_v1.targetMARC.maps:mapX"
+    _find_service(services, "targetMARC.maps:mapX", warnings)
+    assert len(warnings) == 1 and "matches 2 services" in warnings[0]  # reported once
+    assert _find_service(services, "B_v1.targetMARC.maps:mapX", warnings).namespace.startswith("B_v1")
+    assert _find_service(services, "missing", warnings) is None
+    assert len(warnings) == 1

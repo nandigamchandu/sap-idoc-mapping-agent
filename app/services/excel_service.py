@@ -62,6 +62,21 @@ def _clone(wb: Workbook, source: Worksheet, title: str) -> Worksheet:
     return target
 
 
+def _find_service(services: dict[str, FlowService], pattern: str, warnings: list[str]) -> FlowService | None:
+    """The service a profile pattern names. Several matches (typical when packages are uploaded
+    together) give a deterministic choice plus a warning; the profile should then use the full
+    namespace."""
+    matches = sorted(ns for ns in services if service_matches(ns, pattern))
+    if len(matches) > 1:
+        warning = (
+            f"Profile service '{pattern}' matches {len(matches)} services ({', '.join(matches)}); "
+            f"used {matches[0]}. Put the full namespace in the workbook profile to choose another."
+        )
+        if warning not in warnings:
+            warnings.append(warning)
+    return services[matches[0]] if matches else None
+
+
 def generate_workbook(
     *,
     template: Path,
@@ -86,7 +101,7 @@ def generate_workbook(
     warnings: list[str] = []
 
     def find_service(pattern: str) -> FlowService | None:
-        return next((s for ns, s in services.items() if service_matches(ns, pattern)), None)
+        return _find_service(services, pattern, warnings)
 
     def mapping_input(service: FlowService | None, pattern: str, **kw: object) -> MappingSheetInput:
         definition = definitions.get(service.namespace) if service else None
