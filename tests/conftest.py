@@ -16,7 +16,7 @@ _ENV_PREFIXES = (
     "WORK_DIR",
     "MAX_UPLOAD",
     "JOB_RETENTION",
-    "EXCEL_",
+    "AGENT_",
 )
 
 
@@ -31,8 +31,6 @@ def _isolated_env(
         if key.startswith(_ENV_PREFIXES):
             monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("WORK_DIR", str(tmp_path_factory.mktemp("work")))
-    # Never read the (git-ignored) customer reference workbook from tests.
-    monkeypatch.setenv("EXCEL_TEMPLATE_PATH", str(tmp_path_factory.mktemp("template") / "missing.xlsx"))
     yield
 
 

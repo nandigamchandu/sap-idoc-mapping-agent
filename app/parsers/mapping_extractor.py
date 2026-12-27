@@ -57,10 +57,12 @@ from app.parsers.flow_lineage import (
     Unset,
 )
 from app.parsers.flow_path import PipelinePath, template_references
+from app.parsers.logic_text import describe
 from app.parsers.mapping_rules import MappingRules
 
 EXTRACTOR = "flow_lineage"
 _MAX_RENDER = 600
+_SECOND_VARIABLE = re.compile(r"(\w+)\([1-9]\d*\);")
 _INDEX = re.compile(r"\[\d*\]")
 
 
@@ -166,6 +168,12 @@ class MappingExtractor:
     ) -> FieldMapping:
         analysis = _Analysis(ops=list(write_ops))
         self._analyse(prov, analysis)
+        for op in analysis.ops:
+            for name in _SECOND_VARIABLE.findall(op.snippet):
+                analysis.add_note(
+                    f"The flow writes a second variable also named '{name}'; it is read as the same variable",
+                    0.8,
+                )
         base = _unwrap(prov)
         mapping_type, extra = self._classify(service, base, analysis)
 
@@ -183,6 +191,7 @@ class MappingExtractor:
             expression=extra.get("expression"),
             constant_value=extra.get("constant_value"),
             condition=" AND ".join(conditions) or None,
+            logic=describe(prov, self.rules),
             transformation=extra.get("transformation"),
             translation_object=extra.get("translation_object"),
             confidence=round(analysis.confidence, 2),

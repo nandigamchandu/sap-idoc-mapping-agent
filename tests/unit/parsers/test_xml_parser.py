@@ -6,7 +6,6 @@ import pytest
 
 from app.core.exceptions import ArtifactParseError
 from app.parsers.xml_parser import (
-    infer_document_from_xml,
     parse_xml_bytes,
     parse_xml_file,
     summarize_xml,
@@ -52,7 +51,7 @@ def test_external_entity_is_rejected(tmp_path: Path) -> None:
     secret = tmp_path / "secret.txt"
     secret.write_text("TOP-SECRET")
     xxe = f"""<?xml version="1.0"?>
-<!DOCTYPE r [<!ENTITY xxe SYSTEM "file://{secret}">]>
+<!DOCTYPE r [<!ENTITY xxe SYSTEM "{secret.as_uri()}">]>
 <r>&xxe;</r>""".encode()
     with pytest.raises(ArtifactParseError, match="entities"):
         parse_xml_bytes(xxe, source_file="xxe.xml")
@@ -71,28 +70,3 @@ def test_size_limit_enforced(tmp_path: Path) -> None:
     path.write_bytes(b"<r>" + b"x" * 100 + b"</r>")
     with pytest.raises(ArtifactParseError, match="size limit"):
         parse_xml_file(path, source_file="big.xml", max_bytes=50)
-
-
-def test_infer_document_structure_marks_repeated_elements() -> None:
-    doc = infer_document_from_xml(parse_xml_bytes(IDOC_SAMPLE, source_file="s.xml"), source_file="s.xml")
-    assert doc.name == "MATMAS05"
-    idoc = doc.fields[0]
-    assert idoc.path == "MATMAS05/IDOC"
-    assert [f.name for f in idoc.children] == ["@BEGIN", "EDI_DC40", "E1MARAM"]
-    maram = idoc.children[2]
-    makt = next(f for f in maram.children if f.name == "E1MAKTM")
-    assert makt.is_list is True
-    assert makt.path == "MATMAS05/IDOC/E1MARAM/E1MAKTM"
-    assert [f.name for f in makt.children] == ["@SEGMENT", "SPRAS", "MAKTX"]
-    # inference never invents types or cardinality
-    assert makt.data_type is None
-    assert makt.cardinality.value == "unknown"
-    assert all(f.source_file == "s.xml" for f in maram.children)
-
-
-def test_infer_merges_children_across_repeated_instances() -> None:
-    xml = b"<r><item><a/></item><item><b/></item></r>"
-    doc = infer_document_from_xml(parse_xml_bytes(xml, source_file="s.xml"), source_file="s.xml")
-    item = doc.fields[0]
-    assert item.is_list
-    assert [c.name for c in item.children] == ["a", "b"]

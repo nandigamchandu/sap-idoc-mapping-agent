@@ -115,6 +115,8 @@ class _FlowParser:
                 children=self.steps(el),
                 **self.common(el),
             )
+        if tag == "RETRY":  # REPEAT step: runs its children again on failure or success
+            return SequenceStep(exit_on="FAILURE", children=self.steps(el), **self.common(el))
         if tag == "SEQUENCE":
             return SequenceStep(exit_on=el.get("EXIT-ON"), children=self.steps(el), **self.common(el))
         if tag == "EXIT":

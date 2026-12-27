@@ -7,7 +7,6 @@ Type/Length, Mandatory/Optional, Position, Field Type).
 
 from __future__ import annotations
 
-from collections import Counter
 from enum import StrEnum
 
 from pydantic import Field, StrictStr, model_validator
@@ -50,17 +49,6 @@ class FieldDefinition(DomainModel):
     )
     source_file: StrictStr | None = None
     children: list[FieldDefinition] = Field(default_factory=list)
-
-    @property
-    def type_length(self) -> str | None:
-        """Render as the workbook's 'Type/Length' column (e.g. 'CHAR(18)')."""
-        if self.data_type is None:
-            return None
-        if self.length is None:
-            return self.data_type
-        if self.decimals:
-            return f"{self.data_type}({self.length},{self.decimals})"
-        return f"{self.data_type}({self.length})"
 
 
 class DocumentDefinition(DomainModel):
@@ -119,9 +107,3 @@ class TranslationObject(DomainModel):
     entries: list[TranslationEntry] = Field(default_factory=list)
     default_value: StrictStr | None = None
     source_file: StrictStr
-
-    @property
-    def duplicate_in_values(self) -> list[str]:
-        """Duplicate keys are a data-quality finding for review, not a reason to reject source data."""
-        counts = Counter(e.in_value for e in self.entries)
-        return sorted(value for value, n in counts.items() if n > 1)

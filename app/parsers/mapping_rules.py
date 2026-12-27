@@ -61,9 +61,6 @@ class MappingRules(DomainModel):
     def lookup_rule(self, service: str) -> LookupServiceRule | None:
         return next((r for r in self.lookup_services if r.service == service), None)
 
-    def passthrough_rule(self, service: str) -> PassthroughServiceRule | None:
-        return next((r for r in self.passthrough_services if r.service == service), None)
-
     def declared_outputs(self) -> dict[str, frozenset[str]]:
         """Outputs these rules declare, used by lineage tracing for services outside the upload."""
         outputs: dict[str, frozenset[str]] = {}

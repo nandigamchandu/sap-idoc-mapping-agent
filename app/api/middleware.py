@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.types import ASGIApp
 
-from app.api.schemas.health import ErrorResponse
+from app.api.schemas import ErrorResponse
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -57,7 +57,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         return response
 
     def _too_large(self, request: Request) -> Response | None:
-        if request.method != "POST" or not request.url.path.endswith("/packages/upload"):
+        if request.method != "POST" or request.url.path != "/api/v1/jobs":
             return None
         declared = request.headers.get("content-length", "")
         if declared.isdigit() and int(declared) > self.max_upload_bytes + _MULTIPART_OVERHEAD:

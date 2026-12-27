@@ -3,6 +3,7 @@
 Rejects (raising :class:`UnsafeArchiveError`) rather than "fixing" anything suspicious:
 
 * path traversal: absolute paths, drive letters, ``..`` segments, backslashes, NUL bytes;
+* on Windows, names with characters Windows cannot store (``<>:"|?*``);
 * symbolic links and encrypted entries;
 * duplicate entries, including case-only duplicates that would collide on
   case-insensitive filesystems (macOS, Windows);
@@ -15,9 +16,9 @@ OS clutter (``__MACOSX/``, ``.DS_Store``, ``Thumbs.db``) is skipped and reported
 
 from __future__ import annotations
 
-import re
 import shutil
 import stat
+import sys
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -34,6 +35,7 @@ _JUNK_NAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 _JUNK_DIRS = {"__MACOSX"}
 _RATIO_CHECK_MIN_BYTES = 1024 * 1024  # small files compress extremely well legitimately
 _CHUNK = 64 * 1024
+_WINDOWS_FORBIDDEN = set('<>:"|?*')
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,8 @@ def normalize_entry_name(name: str) -> PurePosixPath | None:
         return None
     if parts[0] in _JUNK_DIRS or parts[-1] in _JUNK_NAMES or parts[-1].startswith("._"):
         return None
+    if sys.platform == "win32" and any(_WINDOWS_FORBIDDEN & set(p) for p in parts):
+        raise UnsafeArchiveError(f"Archive entry name cannot be stored on Windows: {name!r}")
     return PurePosixPath(*parts)
 
 
@@ -176,63 +180,3 @@ def extract_zip_safely(archive_path: Path, dest_dir: Path, limits: ArchiveLimits
 
     logger.info("zip_extracted", files=len(files), skipped=len(skipped), total_bytes=total)
     return ExtractionResult(root=dest_dir, files=files, skipped=skipped, total_bytes=total)
-
-
-_SAFE_FOLDER = re.compile(r"[^A-Za-z0-9._-]+")
-
-
-def archive_folder_names(archive_names: list[str]) -> list[str]:
-    """Distinct, filesystem-safe folder names (one per archive) derived from the file names."""
-    used: set[str] = set()
-    names: list[str] = []
-    for name in archive_names:
-        stem = name.rsplit("/", 1)[-1]
-        stem = stem[:-4] if stem.lower().endswith(".zip") else stem
-        base = _SAFE_FOLDER.sub("_", stem).strip("._") or "archive"
-        base = base[:100]
-        candidate, n = base, 2
-        while candidate.lower() in used:
-            candidate, n = f"{base}_{n}", n + 1
-        used.add(candidate.lower())
-        names.append(candidate)
-    return names
-
-
-def extract_archives_safely(
-    archives: list[tuple[Path, str]], dest_dir: Path, limits: ArchiveLimits
-) -> list[ExtractionResult]:
-    """Extract several archives (``(path, original name)``) into one directory.
-
-    A single archive is extracted directly into ``dest_dir``. With several, each goes into its
-    own sub-folder named after the archive, so identical paths in two archives cannot collide.
-    The size and entry limits apply to all archives together. On failure ``dest_dir`` is removed.
-    """
-    if not archives:
-        raise InvalidUploadError("No archive uploaded")
-    if len(archives) == 1:
-        return [extract_zip_safely(archives[0][0], dest_dir, limits)]
-    if dest_dir.exists() and any(dest_dir.iterdir()):
-        raise ValueError(f"Extraction directory must be empty: {dest_dir}")
-    folders = archive_folder_names([name for _, name in archives])
-    results: list[ExtractionResult] = []
-    used_bytes = used_entries = 0
-    try:
-        for (path, name), folder in zip(archives, folders, strict=True):
-            remaining = ArchiveLimits(
-                max_extracted_bytes=limits.max_extracted_bytes - used_bytes,
-                max_entries=limits.max_entries - used_entries,
-                max_compression_ratio=limits.max_compression_ratio,
-            )
-            if remaining.max_extracted_bytes <= 0 or remaining.max_entries <= 0:
-                raise UnsafeArchiveError("The uploaded archives together exceed the extraction limits")
-            try:
-                result = extract_zip_safely(path, dest_dir / folder, remaining)
-            except (InvalidUploadError, UnsafeArchiveError) as exc:
-                raise type(exc)(f"{name}: {exc.message}") from exc
-            used_bytes += result.total_bytes
-            used_entries += len(result.files) + len(result.skipped)
-            results.append(result)
-    except BaseException:
-        shutil.rmtree(dest_dir, ignore_errors=True)
-        raise
-    return results

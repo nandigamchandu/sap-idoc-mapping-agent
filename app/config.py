@@ -36,7 +36,7 @@ class LogFormat(StrEnum):
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
-        env_file_encoding="utf-8",
+        env_file_encoding="utf-8-sig",  # also accepts files saved by Windows Notepad with a BOM
         extra="ignore",
         case_sensitive=False,
     )
@@ -49,8 +49,7 @@ class Settings(BaseSettings):
 
     # --- Storage -----------------------------------------------------------
     work_dir: Path = Path("./var")
-    max_upload_size_mb: int = Field(default=100, gt=0, le=2048)  # all files of one upload together
-    max_upload_files: int = Field(default=20, gt=0, le=200)
+    max_upload_size_mb: int = Field(default=100, gt=0, le=2048)
     job_retention_hours: int = Field(default=24, gt=0)
     cleanup_interval_minutes: int = Field(default=60, gt=0)
 
@@ -62,28 +61,22 @@ class Settings(BaseSettings):
 
     # --- LLM (shared) ------------------------------------------------------
     llm_provider: LLMProviderName = LLMProviderName.OLLAMA
-    llm_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    llm_temperature: float | None = Field(
+        default=0.0, ge=0.0, le=2.0, description="Blank: not sent (some reasoning models reject it)."
+    )
     llm_timeout_seconds: float = Field(default=120.0, gt=0)
 
-    # --- Workflow ----------------------------------------------------------
-    llm_interpretation_enabled: bool = True
-    llm_max_interpretations: int = Field(
-        default=60, ge=0, description="Max distinct transformation expressions sent to the LLM per job."
-    )
-    auto_verify_min_confidence: float = Field(default=1.0, ge=0.0, le=1.0)
+    # --- Mapping agent -----------------------------------------------------
     mapping_rules_path: Path | None = Field(
         default=None,
         description="JSON MappingRules (translation/lookup/passthrough services); default built in.",
     )
-    require_human_review: bool = Field(
-        default=True, description="Pause for human review when validation flags mappings."
+    llm_allow_package_data: bool = Field(
+        default=False, description="Set true once sending package content to the LLM is approved."
     )
-
-    # --- Excel generation --------------------------------------------------
-    excel_template_path: Path = Path("samples/reference_mapping.xlsx")
-    excel_profile_path: Path | None = Field(
-        default=None, description="Workbook profile JSON (default: app/templates/workbook_profile.json)."
-    )
+    agent_template_path: Path = Path("templates/mapping_spec_template.xlsx")
+    agent_max_steps: int | None = Field(default=None, gt=0, description="Default: scales with the rows.")
+    agent_max_tokens: int = Field(default=1_500_000, gt=0)
 
     # --- Ollama ------------------------------------------------------------
     ollama_model: str = "llama3.1"
@@ -131,10 +124,6 @@ class Settings(BaseSettings):
     @property
     def max_parse_file_size_bytes(self) -> int:
         return self.max_parse_file_size_mb * 1024 * 1024
-
-    @property
-    def checkpoint_db(self) -> Path:
-        return self.work_dir / "checkpoints.sqlite"
 
     @property
     def ollama_base_url_str(self) -> str:

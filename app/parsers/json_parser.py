@@ -56,13 +56,6 @@ def is_json_schema(data: Any) -> bool:
     return isinstance(data.get("properties"), dict) and data.get("type") in ("object", None)
 
 
-def parse_json_file(
-    path: Path, *, source_file: str, max_bytes: int = DEFAULT_MAX_JSON_BYTES
-) -> JsonParseResult:
-    data = load_json_file(path, source_file=source_file, max_bytes=max_bytes)
-    return parse_json_data(data, source_file=source_file, name=path.stem)
-
-
 def parse_json_data(data: Any, *, source_file: str, name: str) -> JsonParseResult:
     if is_json_schema(data):
         return _SchemaParser(data, source_file).parse(name)

@@ -6,6 +6,7 @@ Two encodings occur in real ``flow.xml`` files:
   ``/MU007_Canonicals_v1.v9.SyncItemMaster:SyncItemMaster;4;0;MU007_...:SyncItemMaster/DataArea;2;0/ItemMaster[0];2;1``
   where type is 1=string, 2=record, 3=object (or ``3.<n>`` object subtype), 4=document reference,
   and dim is 0=scalar, 1=list, 2=table.
+* ``name(n)`` (the n-th variable called ``name``) is read as ``name``;
 * plain (BRANCH SWITCH, LOOP IN-ARRAY, ``%var%`` references): ``/a/b[0]/c``.
 
 Segment names are kept verbatim (including trailing spaces, which occur in real
@@ -22,6 +23,8 @@ _CODED = re.compile(
     r"^(?P<name>.*?)(?:\[(?P<idx>\d+)\])?;(?P<type>\d+(?:\.\d+)?);(?P<dim>\d+)(?:;(?P<ref>.*))?$"
 )
 _PLAIN = re.compile(r"^(?P<name>.*?)(?:\[(?P<idx>\d+)\])?$")
+# Designer writes the n-th pipeline variable of the same name as ``name(n)``.
+_SAME_NAME = re.compile(r"(?<=\w)\(\d+\)$")
 _TEMPLATE_REF = re.compile(r"%([^%]+)%")
 
 TYPE_NAMES = {"1": "string", "2": "record", "3": "object", "4": "recref"}
@@ -108,7 +111,7 @@ def parse_path(raw: str) -> PipelinePath:
         if coded:
             segments.append(
                 PathSegment(
-                    name=coded["name"],
+                    name=_SAME_NAME.sub("", coded["name"]),
                     index=int(coded["idx"]) if coded["idx"] is not None else None,
                     type_code=coded["type"],
                     dim=int(coded["dim"]),

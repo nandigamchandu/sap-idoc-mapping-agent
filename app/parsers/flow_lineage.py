@@ -56,9 +56,10 @@ from app.models.flow import (
     SourceLocation,
 )
 from app.parsers.flow_path import PathSegment, PipelinePath, parse_path, template_references
-from app.parsers.mapping_rules import PassthroughServiceRule
+from app.parsers.mapping_rules import MappingRules, PassthroughServiceRule, default_mapping_rules
 
 Key = tuple[str, ...]
+_MAX_ORIGIN_TEXT = 300
 
 
 @lru_cache
@@ -299,6 +300,7 @@ class FlowTracer:
         self._seq = itertools.count()
         self._conditions: list[str] = []
         self._context: list[str] = []
+        self._first_origin: dict[str, _InvokeEvent] = {}
         # (target key, conditions) -> ids of values already emitted; avoids re-documenting list
         # elements that are merely carried along (e.g. when a list is appended to).
         self._emitted: dict[tuple[Key, tuple[str, ...]], set[int]] = {}
@@ -350,8 +352,13 @@ class FlowTracer:
                 return CallOutput(event.call, path, inferred=False)
         if path.root in self.targets:
             return Unset()  # this service's own output, not written yet
+        # A variable first read after one unknown call keeps that origin when it is read again later.
+        known = self._first_origin.get(path.root)
+        if known is not None and any(e is known for e in later):
+            return CallOutput(known.call, path, inferred=True)
         for event in reversed(later):
             if event.outputs is None:
+                self._first_origin[path.root] = event
                 return CallOutput(event.call, path, inferred=True)
         if tomb_seq >= 0:
             return Unresolved("read after the variable was dropped", path)
@@ -558,10 +565,13 @@ class FlowTracer:
         switch = parse_path(step.switch) if step.switch else None
         switch_desc = self._describe_switch(state, switch) if switch else None
         labels = [c.label for c in children if c.label is not None and c.label not in ("$default", "$null")]
+        has_null = any(c.label == "$null" for c in children)
 
         outcomes: list[tuple[str, _State]] = []
         for child in children:
-            condition = self._branch_condition(step, child.label, switch_desc, labels)
+            condition = self._branch_condition(step, child.label, switch_desc, labels, has_null)
+            if step.label_expressions:
+                condition = self._explain_references(state, condition)
             branch_state = state.copy()
             self._conditions.append(condition)
             self._step(child, branch_state)
@@ -572,14 +582,40 @@ class FlowTracer:
         self._merge(state, outcomes)
 
     def _describe_switch(self, state: _State, switch: PipelinePath) -> str:
-        origin = _single_source(self.read(state, switch))
+        from app.parsers.logic_text import describe  # imports this module
+
+        value = self.read(state, switch)
+        origin = _single_source(value)
         if origin is not None and origin.key != switch.key:
             return f"{switch.short_display} (from {origin.short_display})"
+        while isinstance(value, Copied):
+            value = value.inner
+        if isinstance(value, CallOutput):
+            text = describe(value, default_mapping_rules(), depth=1)
+            if len(text) <= _MAX_ORIGIN_TEXT:
+                return f"{switch.short_display} (= {text})"
         return switch.short_display
+
+    def _explain_references(self, state: _State, expression: str) -> str:
+        """Name the source field behind each temporary variable: ``%x%`` -> ``%x% (from A/B)``."""
+        from app.parsers.logic_text import describe  # imports this module
+
+        for ref in template_references(expression):
+            path = parse_path(ref)
+            value = self.read(state, path)
+            origin = _single_source(value)
+            if origin is not None:
+                if origin.key != path.key and origin.short_display != ref:
+                    expression = expression.replace(f"%{ref}%", f"%{ref}% (from {origin.short_display})", 1)
+            elif not isinstance(value, Unset | Unresolved):
+                text = describe(value, MappingRules(), depth=1)
+                if len(text) <= _MAX_ORIGIN_TEXT:
+                    expression = expression.replace(f"%{ref}%", f"%{ref}% (= {text})", 1)
+        return expression
 
     @staticmethod
     def _branch_condition(
-        step: BranchStep, label: str | None, switch: str | None, labels: Sequence[str]
+        step: BranchStep, label: str | None, switch: str | None, labels: Sequence[str], has_null: bool = False
     ) -> str:
         if step.label_expressions or switch is None:
             exprs = ", ".join(_shorten_refs(x) for x in labels if x)
@@ -590,7 +626,9 @@ class FlowTracer:
         if label == "$null":
             return f"{switch} is null"
         if label == "$default":
-            return f"{switch} not in ({others})" if others else f"{switch} (any value)"
+            if others:
+                return f"{switch} not in ({others})"
+            return f"{switch} is not null" if has_null else f"{switch} (any value)"
         return f"{switch} = {label!r}"
 
     def _sequence(self, step: SequenceStep, state: _State) -> None:

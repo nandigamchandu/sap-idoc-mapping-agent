@@ -1,4 +1,4 @@
-"""Health endpoints: process liveness and LLM connectivity."""
+"""Health endpoints: process, readiness and LLM connectivity."""
 
 from __future__ import annotations
 
@@ -7,15 +7,17 @@ import tempfile
 from fastapi import APIRouter, Query, Request, Response, status
 
 from app import __version__
-from app.api.dependencies import LLMProviderDep, SettingsDep
-from app.api.schemas.health import HealthResponse, LLMHealthResponse, ReadinessCheck, ReadinessResponse
+from app.api.schemas import HealthResponse, ReadinessCheck, ReadinessResponse
+from app.config import Settings
+from app.llm.provider_factory import LLMHealthStatus, LLMProvider
 
 router = APIRouter(tags=["health"])
 
 
 @router.get("/health", response_model=HealthResponse)
-async def health(settings: SettingsDep) -> HealthResponse:
-    """Liveness check. Does not call the LLM, so it stays fast and dependency-free."""
+def health(request: Request) -> HealthResponse:
+    """Is the process alive? Does not call the LLM."""
+    settings: Settings = request.app.state.settings
     return HealthResponse(
         status="ok",
         app_name=settings.app_name,
@@ -25,54 +27,36 @@ async def health(settings: SettingsDep) -> HealthResponse:
     )
 
 
-@router.get(
-    "/api/v1/llm/health",
-    response_model=LLMHealthResponse,
-    responses={status.HTTP_503_SERVICE_UNAVAILABLE: {"model": LLMHealthResponse}},
-)
-async def llm_health(
-    provider: LLMProviderDep,
-    response: Response,
-    test_generation: bool = Query(
-        default=True, description="Run a tiny generation round-trip in addition to the reachability probe."
-    ),
-) -> LLMHealthResponse:
-    """Verify the configured LLM (Ollama llama3.1 locally) is reachable and can generate."""
-    result = await provider.check_health(test_generation=test_generation)
-    if result.status != "ok":
-        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-    return LLMHealthResponse.model_validate(result.model_dump())
-
-
-@router.get(
-    "/health/ready",
-    response_model=ReadinessResponse,
-    responses={status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ReadinessResponse}},
-)
-async def readiness(request: Request, settings: SettingsDep, response: Response) -> ReadinessResponse:
-    """Can the service do its job? Critical: writable work directory and checkpoint store.
-    Non-critical (``degraded``): the Excel template. LLM status: ``/api/v1/llm/health``."""
-    checks: dict[str, ReadinessCheck] = {}
+@router.get("/health/ready", response_model=ReadinessResponse)
+def readiness(request: Request, response: Response) -> ReadinessResponse:
+    """Can the service do its job: is the work folder writable and the Excel template there?"""
+    settings: Settings = request.app.state.settings
     try:
         settings.work_dir.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=settings.work_dir, prefix=".ready-"):
             pass
-        checks["work_dir"] = ReadinessCheck(ok=True, critical=True)
+        work_dir = ReadinessCheck(ok=True)
     except OSError as exc:
-        checks["work_dir"] = ReadinessCheck(
-            ok=False, critical=True, detail=f"not writable: {type(exc).__name__}"
-        )
-    mapping_service = getattr(request.app.state, "mapping_service", None)
-    checks["checkpoint_store"] = ReadinessCheck(
-        ok=mapping_service is not None and mapping_service.ready, critical=True
-    )
-    template = settings.excel_template_path
-    checks["excel_template"] = ReadinessCheck(
-        ok=template.is_file(), critical=False, detail=None if template.is_file() else f"missing: {template}"
-    )
-    if any(not c.ok and c.critical for c in checks.values()):
+        work_dir = ReadinessCheck(ok=False, detail=f"not writable: {type(exc).__name__}")
+    found = settings.agent_template_path.is_file()
+    template = ReadinessCheck(ok=found, detail=None if found else f"missing: {settings.agent_template_path}")
+    ready = work_dir.ok and template.ok
+    if not ready:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        overall = "not_ready"
-    else:
-        overall = "ready" if all(c.ok for c in checks.values()) else "degraded"
-    return ReadinessResponse(status=overall, checks=checks)
+    return ReadinessResponse(
+        status="ready" if ready else "not_ready", checks={"work_dir": work_dir, "excel_template": template}
+    )
+
+
+@router.get("/api/v1/llm/health", response_model=LLMHealthStatus)
+async def llm_health(
+    request: Request,
+    response: Response,
+    test_generation: bool = Query(default=True, description="Also ask the model for a short answer."),
+) -> LLMHealthStatus:
+    """Is the configured LLM reachable, and does it answer? Sends no package data."""
+    provider: LLMProvider = request.app.state.llm_provider
+    result = await provider.check_health(test_generation=test_generation)
+    if result.status != "ok":
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return result

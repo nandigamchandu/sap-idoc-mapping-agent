@@ -4,93 +4,63 @@ Setting up, configuring and running the generator, and handling its data.
 
 ## Setup
 
-1. Install Python 3.11+ and [uv](https://docs.astral.sh/uv/). Then:
-   ```bash
-   uv sync
-   cp .env.example .env
-   ```
-2. Put the reference workbook where `EXCEL_TEMPLATE_PATH` points (default `samples/reference_mapping.xlsx`). It's only ever read.
-3. Choose an LLM provider. It's only used for optional transformation descriptions; set `LLM_INTERPRETATION_ENABLED=false` to run without one.
-   - **Local (Ollama):** `ollama pull llama3.1`. The name must be exactly `llama3.1`; `llama3` is a different model.
-   - **Team (Azure OpenAI):** set `LLM_PROVIDER=azure_openai` and `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_VERSION`, `AZURE_OPENAI_DEPLOYMENT` and `AZURE_OPENAI_API_KEY`. If any is missing, startup fails and names the missing ones.
-4. Check:
-   ```bash
-   uv run uvicorn app.main:app
-   curl localhost:8000/health/ready        # ready | degraded (no template) | not_ready
-   curl localhost:8000/api/v1/llm/health   # LLM reachable, model installed, test generation ok
-   ```
+1. Install Python 3.11+ and [uv](https://docs.astral.sh/uv/), then `uv sync` and `cp .env.example .env`.
+2. Choose an LLM in `.env`. It must support tool calling.
+   - **Azure OpenAI:** `LLM_PROVIDER=azure_openai` and the four `AZURE_OPENAI_` values. Startup fails and names what is missing.
+   - **Ollama:** `ollama pull llama3.1`. Runs locally; a small model decides less reliably.
+3. Set `LLM_ALLOW_PACKAGE_DATA=true` once sending flow steps and field names to that LLM is approved.
+4. Check: `curl localhost:8000/health/ready` and `curl localhost:8000/api/v1/llm/health` (sends no package data).
 
-## Running
+## Running the server
 
 ```bash
-uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-- **One process per `WORK_DIR`.** Analysis runs as background tasks inside the server
-  process, and the one-run-per-job guard is in memory. Don't use `--workers > 1`, and
-  don't let several instances share a work directory.
-- **Restarts:**
-  - paused reviews (`awaiting_review`) survive;
-  - runs that were executing are marked `failed` with code `interrupted`; start them again with `POST /analyze`.
-- **Timing (larger sample package, 191 files, 44 flows):**
-  - extraction, validation and workbook: about 4 s (CLI, `--no-llm`);
-  - each LLM description: about 5–7 s on Llama 3.1;
-  - with the default `LLM_MAX_INTERPRETATIONS=60`, a job takes about 6 minutes the first time; answers are cached per job.
+- **No login.** Only open it to other computers behind something that checks who is calling.
+- **One process per `WORK_DIR`.** Runs work in threads of the server, and the guards against double runs are in memory.
+- **Two runs at a time;** more wait as `queued`.
+- **Restart:** uploads, results and reviews stay. A run that was working becomes `interrupted`; start it again.
 
 ## Configuration reference
 
-All settings are environment variables (or `.env`); [.env.example](../.env.example) lists them.
-
 | Variable | Default | Description |
 |---|---|---|
-| `APP_ENV` | `local` | `local`, `dev`, `test`, `prod` |
-| `LOG_LEVEL` / `LOG_FORMAT` | `INFO` / `console` | Use `LOG_FORMAT=json` for log shipping |
-| `WORK_DIR` | `./var` | Jobs and `checkpoints.sqlite` |
-| `MAX_UPLOAD_SIZE_MB` | `100` | All files of one upload together; rejected from `Content-Length` before the body is read |
-| `MAX_UPLOAD_FILES` | `20` | ZIPs per upload |
-| `MAX_EXTRACTED_SIZE_MB` / `MAX_ARCHIVE_ENTRIES` / `MAX_COMPRESSION_RATIO` | `500` / `20000` / `200` | Zip-bomb limits (size and entries across all ZIPs of an upload) |
-| `MAX_PARSE_FILE_SIZE_MB` | `50` | Larger files are inventoried but not parsed |
-| `JOB_RETENTION_HOURS` / `CLEANUP_INTERVAL_MINUTES` | `24` / `60` | Storage policy (below) |
 | `LLM_PROVIDER` | `ollama` | `ollama` or `azure_openai` |
-| `LLM_TEMPERATURE` / `LLM_TIMEOUT_SECONDS` | `0.0` / `120` | |
+| `LLM_ALLOW_PACKAGE_DATA` | `false` | Must be `true` before package content goes to the LLM |
+| `LLM_TEMPERATURE` / `LLM_TIMEOUT_SECONDS` | `0.0` / `120` | Leave the temperature blank if the model rejects it |
+| `AZURE_OPENAI_*` | n/a | Endpoint, API version, deployment, key (a secret, never logged) |
 | `OLLAMA_MODEL` / `OLLAMA_BASE_URL` | `llama3.1` / `http://localhost:11434` | |
-| `AZURE_OPENAI_*` | n/a | Endpoint, API version, deployment, key (held as secrets, never logged) |
-| `LLM_INTERPRETATION_ENABLED` / `LLM_MAX_INTERPRETATIONS` | `true` / `60` | AI descriptions |
-| `AUTO_VERIFY_MIN_CONFIDENCE` | `1.0` | |
-| `REQUIRE_HUMAN_REVIEW` | `true` | `false` lets flagged rows through to the workbook as REQUIRES REVIEW |
-| `EXCEL_TEMPLATE_PATH` | `samples/reference_mapping.xlsx` | |
-| `EXCEL_PROFILE_PATH` | built-in profile | See below |
+| `AGENT_TEMPLATE_PATH` | `templates/mapping_spec_template.xlsx` | Read only |
+| `AGENT_MAX_STEPS` / `AGENT_MAX_TOKENS` | by rows (40 to 300) / `1500000` | Limits of one run |
 | `MAPPING_RULES_PATH` | built-in rules | See below |
+| `WORK_DIR` | `./var` | Jobs of the web API |
+| `MAX_UPLOAD_SIZE_MB` | `100` | All files of an upload together |
+| `MAX_EXTRACTED_SIZE_MB` / `MAX_ARCHIVE_ENTRIES` / `MAX_COMPRESSION_RATIO` | `500` / `20000` / `200` | Zip-bomb limits, per ZIP |
+| `MAX_PARSE_FILE_SIZE_MB` | `50` | Larger files are not parsed |
+| `JOB_RETENTION_HOURS` / `CLEANUP_INTERVAL_MINUTES` | `24` / `60` | Storage policy (below) |
+| `APP_ENV`, `LOG_LEVEL`, `LOG_FORMAT` | `local`, `INFO`, `console` | `LOG_FORMAT=json` for log shipping |
 
 ## Adapting to another project
 
-Two JSON files carry the project conventions; no code changes are needed.
+`MAPPING_RULES_PATH` points to a JSON file with project conventions; start from
+[mapping_rules.example.json](mapping_rules.example.json):
 
-- **Mapping rules** (`MAPPING_RULES_PATH`; start from [mapping_rules.example.json](mapping_rules.example.json)):
-  - `translation_services`: service, object-name parameter, value parameter, output parameter, and the package holding the values. A call counts as a translation only if the object name is a constant.
-  - `lookup_services`: e.g. `pub.string:lookupTable`.
-  - `passthrough_services`: list builders whose output is their inputs reassembled.
-  - `flat_file_system_fields`: IS flat-file bookkeeping fields, never reported as unmapped.
-- **Workbook profile** (`EXCEL_PROFILE_PATH`; start from [workbook_profile.json](../app/templates/workbook_profile.json)):
-  - `mapping_layout`: header rows, the prototype rows whose styles are reused, column letters, and the header text expected at those letters. A mismatch stops generation with `template_mismatch`.
-  - `mapping_sheets`: template sheet → service (namespace suffix), the upstream services feeding the canonical, and an optional control section (e.g. `UDM Control`, listing upstream rows whose target contains `ApplicationArea`).
-  - `record_sheets`: header/trailer sheet → service and record name (e.g. `TRNH`).
-  - `translation`, `revisions`: sheet names and layout.
-  - If no binding matches a package, one mapping sheet per mapping service is generated from `mapping_template_sheet`.
+- `translation_services`: service, object-name, value and output parameters. A call counts as a translation only if the object name is a constant.
+- `lookup_services`: e.g. `pub.string:lookupTable`.
+- `passthrough_services`: list builders whose output is their inputs reassembled.
+- `flat_file_system_fields`: flat-file bookkeeping fields, never reported as unmapped.
 
 ## Data handling and storage policy
 
 Uploaded packages and generated documents are customer material.
 
-- **Where data lives:**
-  - per job, `WORK_DIR/jobs/<job_id>/`: `job.json`, `extracted/` (one sub-folder per ZIP when several were uploaded), `inventory.json`, `extraction.json`, `mappings.json`, `llm_interpretations.json`, `mapping_specification.xlsx`;
-  - workflow state in `WORK_DIR/checkpoints.sqlite`.
-- **Uploaded ZIPs** are deleted as soon as they're extracted.
-- **Retention:** jobs older than `JOB_RETENTION_HOURS` are purged at startup and every `CLEANUP_INTERVAL_MINUTES`. Their files *and* workflow checkpoints are removed. Running jobs are skipped.
-- **On demand:** `DELETE /api/v1/packages/{job_id}` removes everything for a job immediately.
-- **Local LLM:** with Ollama, nothing leaves the machine. With Azure OpenAI, transformation expressions (not whole packages) are sent to your deployment.
-- **Version control:** `var/`, `.env`, `samples/*.xlsx` and `samples/sample_packages/*` are git-ignored.
-- **Logs** contain job IDs, request IDs, file paths and counts. They don't contain credentials (keys matching api_key, password, secret, token and similar are redacted) or package content.
+- **Web API:** `WORK_DIR/jobs/<job_id>/` holds the uploaded files (`input/`), `job.json` and one folder per run. Extracted files are temporary and deleted after reading.
+- **Command line:** `runs/` holds the results and is never cleaned automatically.
+- **Retention:** jobs older than `JOB_RETENTION_HOURS` are deleted at startup and every `CLEANUP_INTERVAL_MINUTES`; working jobs are skipped. `DELETE /api/v1/jobs/{job_id}` deletes one at once.
+- **LLM:** flow steps, field names, conditions and constants of the picked integration are sent, with values that look like secrets masked. With `use_llm: false` or `--no-llm` nothing is sent.
+- **Version control:** `var/`, `runs/` and `.env` are git-ignored.
+- **Logs** contain job IDs, request IDs and counts, not credentials or package content.
 
 ## Security controls
 
@@ -106,18 +76,16 @@ Uploaded packages and generated documents are customer material.
 ## Monitoring and troubleshooting
 
 - **Correlation:** every response carries `X-Request-ID`, which you may also supply. All log lines for a request include it.
-- **Job status and errors:** `GET /api/v1/mappings/{job_id}` returns `job.status`, `job.errors` and the per-stage `history`.
+- **Run status:** `GET /api/v1/jobs/{job_id}/integrations/{n}` returns `status` and `message`; `transcript.json` in the run folder has every step.
 
 | Symptom | Likely cause / fix |
 |---|---|
-| `/api/v1/llm/health` → `model_available: false` | `ollama pull llama3.1` (the name must match `OLLAMA_MODEL`) |
-| Interpretation summary shows `failed`, plus a "consecutive LLM failures" warning | LLM unreachable; analysis still completes without descriptions |
-| Many rows "attributed … without a known signature (inferred)" | The called service is in a package that wasn't uploaded; add it to the ZIP, or declare it in the mapping rules |
-| `template_mismatch` | The template's headers differ from the profile; update `mapping_layout.columns.expected_headers` |
-| Excel status "Excel not generated: Excel template not found" | Set `EXCEL_TEMPLATE_PATH`; `/health/ready` reports `degraded` |
-| Export returns 409 | The job isn't `completed`; finish the review with `"finalize": true` |
-| Job `failed` with `interrupted` | The server restarted mid-run; `POST /analyze` again |
-| Inventory shows `parse_failed` | Unknown construct in that file; the note says which element and line |
+| 403 `llm_approval_needed` | Set `LLM_ALLOW_PACKAGE_DATA=true` once approved, or use `"use_llm": false` |
+| Run `failed`, "LLM call failed" | Check `/api/v1/llm/health`, the deployment name and the quota |
+| Run `incomplete` | A limit was reached; map again with `"resume": true` to keep the decisions |
+| Run `interrupted` | The server stopped during the run; map again |
+| Many rows "missing dependency" | The named services are in packages that weren't uploaded; add them and upload again |
+| `template_mismatch` | The template has no sheet with the expected headings in rows 3 and 4 |
 
 ## Tests
 

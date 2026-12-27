@@ -1,2 +1,0 @@
-Mapping type: {mapping_type}
-Transformation expression: {expression}

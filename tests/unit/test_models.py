@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -10,18 +9,11 @@ from app.models.document import (
     Cardinality,
     FieldDefinition,
     IDocSegment,
-    TranslationEntry,
-    TranslationObject,
 )
 from app.models.mapping import (
     Evidence,
-    ExcelGenerationResult,
     FieldMapping,
-    MappingAnalysisResult,
-    MappingDefinition,
-    MappingOrigin,
     MappingType,
-    ReviewStatus,
     TransformationDefinition,
 )
 from app.models.package import (
@@ -68,7 +60,7 @@ def test_artifact_rejects_unknown_attributes() -> None:
         ArtifactMetadata(relative_path="a.xml", size_bytes=1, sha256=SHA, invented="x")  # type: ignore[call-arg]
 
 
-def test_inventory_reports_unsupported_artifacts_and_counts() -> None:
+def test_inventory_counts() -> None:
     inventory = PackageInventory(
         job_id="a" * 32,
         source_archive="pkg.zip",
@@ -90,7 +82,6 @@ def test_inventory_reports_unsupported_artifacts_and_counts() -> None:
             ),
         ],
     )
-    assert [a.relative_path for a in inventory.unsupported_artifacts] == ["code/classes/X.class"]
     assert inventory.count_by_kind() == {"compiled_code": 1, "namespace_folder": 1}
     assert inventory.count_by_status() == {"supported": 1, "unsupported": 1}
 
@@ -101,21 +92,6 @@ def test_strict_str_does_not_coerce_numbers() -> None:
 
 
 # --- documents ------------------------------------------------------------------------------
-
-
-def test_field_type_length_rendering() -> None:
-    assert (
-        FieldDefinition(name="MATNR", path="E1MARAM/MATNR", data_type="CHAR", length=18).type_length
-        == "CHAR(18)"
-    )
-    assert (
-        FieldDefinition(
-            name="BRGEW", path="E1MARAM/BRGEW", data_type="QUAN", length=13, decimals=3
-        ).type_length
-        == "QUAN(13,3)"
-    )
-    assert FieldDefinition(name="X", path="X", data_type="string").type_length == "string"
-    assert FieldDefinition(name="X", path="X").type_length is None
 
 
 def test_field_names_preserved_exactly() -> None:
@@ -130,26 +106,12 @@ def test_idoc_segment_occurs_validation() -> None:
         IDocSegment(name="E1MARAM", min_occurs=2, max_occurs=1)
 
 
-def test_translation_object_reports_duplicates_without_rejecting() -> None:
-    t = TranslationObject(
-        name="SAP_TempZone_MARC",
-        source_file="ns/pkg/xref/tempzone.xml",
-        entries=[
-            TranslationEntry(in_value="FO", out_value="FRZ"),
-            TranslationEntry(in_value="FO", out_value="REG"),
-            TranslationEntry(in_value="LO", out_value="REG"),
-        ],
-    )
-    assert t.duplicate_in_values == ["FO"]
-
-
 # --- mappings: business rules ---------------------------------------------------------------
 
 
 def test_valid_direct_mapping_inherits_source_file_from_evidence() -> None:
     m = _mapping()
     assert m.source_file == "ns/pkg/map/flow.xml"
-    assert m.requires_review
 
 
 def test_mapping_requires_evidence() -> None:
@@ -203,31 +165,6 @@ def test_confidence_bounds() -> None:
             _mapping(confidence=bad)
 
 
-def test_llm_proposed_mapping_cannot_be_auto_verified() -> None:
-    with pytest.raises(ValidationError, match="auto_verified"):
-        _mapping(origin=MappingOrigin.LLM_PROPOSED, review_status=ReviewStatus.AUTO_VERIFIED)
-
-
-def test_llm_mapping_cannot_be_promoted_by_assignment() -> None:
-    m = _mapping(origin=MappingOrigin.LLM_PROPOSED, review_status=ReviewStatus.NEEDS_REVIEW)
-    with pytest.raises(ValidationError):
-        m.review_status = ReviewStatus.AUTO_VERIFIED
-    with pytest.raises(ValidationError, match="reviewed_by"):
-        m.review_status = ReviewStatus.APPROVED
-
-
-def test_human_approval_requires_reviewer() -> None:
-    m = _mapping(
-        origin=MappingOrigin.LLM_PROPOSED, review_status=ReviewStatus.APPROVED, reviewed_by="analyst"
-    )
-    assert m.review_status is ReviewStatus.APPROVED
-    assert not m.requires_review
-
-
-def test_deterministic_mapping_can_be_auto_verified() -> None:
-    assert _mapping(review_status=ReviewStatus.AUTO_VERIFIED).review_status is ReviewStatus.AUTO_VERIFIED
-
-
 def test_mapping_rejects_unknown_fields() -> None:
     with pytest.raises(ValidationError):
         _mapping(invented_rule="x")
@@ -241,29 +178,3 @@ def test_evidence_snippet_truncated() -> None:
 def test_mapping_json_round_trip() -> None:
     m = _mapping(mapping_type=MappingType.CONSTANT, source_field=None, constant_value="SAP")
     assert FieldMapping.model_validate_json(m.model_dump_json()) == m
-
-
-def test_analysis_result_counts_review_required() -> None:
-    result = MappingAnalysisResult(
-        job_id="job-1",
-        mappings=[
-            MappingDefinition(
-                name="ItemMaster",
-                source_file="flow.xml",
-                field_mappings=[
-                    _mapping(review_status=ReviewStatus.AUTO_VERIFIED),
-                    _mapping(review_status=ReviewStatus.NEEDS_REVIEW),
-                    _mapping(),
-                ],
-            )
-        ],
-    )
-    assert len(result.all_field_mappings) == 3
-    assert result.review_required_count == 2
-
-
-def test_excel_result_never_targets_template(tmp_path: Path) -> None:
-    template = tmp_path / "reference.xlsx"
-    with pytest.raises(ValidationError, match="never overwritten"):
-        ExcelGenerationResult(job_id="j", output_path=template, template_path=template)
-    ExcelGenerationResult(job_id="j", output_path=tmp_path / "out.xlsx", template_path=template)

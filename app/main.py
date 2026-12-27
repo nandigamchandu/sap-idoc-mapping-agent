@@ -11,19 +11,16 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app import __version__
+from app.agent.jobs import JobService
 from app.api.middleware import REQUEST_ID_HEADER, RequestContextMiddleware
-from app.api.routes import health, mappings, packages
-from app.api.schemas.health import ErrorResponse
+from app.api.routes import health
+from app.api.routes import jobs as job_routes
+from app.api.schemas import ErrorResponse
 from app.config import Settings, get_settings
 from app.core.exceptions import AppError
 from app.core.logging import configure_logging, get_logger
 from app.llm.provider_factory import LLMProvider, create_llm_provider
-from app.parsers.mapping_rules import load_mapping_rules
-from app.services.artifact_store import ArtifactStore
-from app.services.excel_service import ExcelService
-from app.services.maintenance import CleanupTask
-from app.services.mapping_service import MappingWorkflowService
-from app.services.package_service import PackageService
 
 logger = get_logger(__name__)
 
@@ -37,41 +34,24 @@ def create_app(settings: Settings | None = None, llm_provider: LLMProvider | Non
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = settings
         app.state.llm_provider = llm_provider or create_llm_provider(settings)
-        package_service = PackageService(settings)
-        app.state.package_service = package_service
-        artifacts = ArtifactStore(package_service.storage, max_parse_bytes=settings.max_parse_file_size_bytes)
-        rules = load_mapping_rules(settings.mapping_rules_path)
-        excel_service = ExcelService(settings, artifacts, rules)
-        app.state.excel_service = excel_service
-        mapping_service = MappingWorkflowService(
-            settings,
-            package_service.storage,
-            artifacts,
-            app.state.llm_provider,
-            rules=rules,
-            excel=excel_service,
-        )
-        await mapping_service.start()
-        app.state.mapping_service = mapping_service
-        cleanup = CleanupTask(package_service, mapping_service, settings.cleanup_interval_minutes * 60)
-        await cleanup.start()
+        jobs = JobService(settings)
+        await jobs.start()
+        app.state.jobs = jobs
         logger.info(
             "app_started",
             environment=settings.app_env.value,
             llm_provider=settings.llm_provider.value,
         )
         yield
-        await cleanup.stop()
-        await mapping_service.close()
+        await jobs.close()
         logger.info("app_stopped")
 
     app = FastAPI(
         title=settings.app_name,
-        description="Generates traceable SAP IDoc / webMethods mapping documentation from IS packages.",
-        version="0.1.0",
+        description="An agent that maps webMethods integrations and writes the mapping specification.",
+        version=__version__,
         lifespan=lifespan,
     )
-    app.dependency_overrides[get_settings] = lambda: settings
 
     app.add_middleware(RequestContextMiddleware, max_upload_bytes=settings.max_upload_size_bytes)
 
@@ -95,8 +75,7 @@ def create_app(settings: Settings | None = None, llm_provider: LLMProvider | Non
         return JSONResponse(status_code=exc.status_code, content=body.model_dump(exclude_none=True))
 
     app.include_router(health.router)
-    app.include_router(packages.router)
-    app.include_router(mappings.router)
+    app.include_router(job_routes.router)
     return app
 
 

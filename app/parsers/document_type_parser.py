@@ -13,13 +13,10 @@ Cardinality is reported only as declared: ``field_opt="true"`` → optional,
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
-from app.core.exceptions import ArtifactParseError
 from app.models.document import Cardinality, DocumentDefinition, FieldDefinition
 from app.models.flow import ServiceSignature
-from app.parsers.is_values_parser import parse_values_file
 
 # Resolves a document-type namespace to its record (None when not in the uploaded packages).
 RecordResolver = Callable[[str], dict[str, Any] | None]
@@ -102,23 +99,6 @@ def document_record(data: dict[str, Any]) -> dict[str, Any] | None:
     if isinstance(record, dict) and record.get("node_type") == "record":
         return record
     return None
-
-
-def parse_document_type(
-    path: Path,
-    *,
-    source_file: str,
-    namespace: str,
-    max_bytes: int,
-    resolver: RecordResolver | None = None,
-) -> DocumentDefinition:
-    data = parse_values_file(path, source_file=source_file, max_bytes=max_bytes)
-    record = document_record(data)
-    if record is None:
-        raise ArtifactParseError(
-            "node.ndf is not a document type (no 'record' root)", source_file=source_file
-        )
-    return document_from_record(record, namespace=namespace, source_file=source_file, resolver=resolver)
 
 
 def document_from_record(

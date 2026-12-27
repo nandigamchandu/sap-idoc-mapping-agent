@@ -1,17 +1,14 @@
 [project]
 name = "sap-idoc-mapping-agent"
-version = "0.1.0"
-description = "Generates traceable SAP IDoc / webMethods mapping documentation from Integration Server packages"
+version = "0.2.0"
+description = "An agent that maps webMethods integrations and writes the mapping specification"
 requires-python = ">=3.11"
 dependencies = [
-    "aiosqlite>=0.22.1",
     "fastapi>=0.168.4",
     "httpx>=0.29.0",
     "langchain-core>=1.9.6",
     "langchain-ollama>=1.2.0",
     "langchain-openai>=1.8.11",
-    "langgraph>=1.3.6",
-    "langgraph-checkpoint-sqlite>=3.2.0",
     "lxml>=6.2.1",
     "openpyxl>=3.1.5",
     "pydantic>=2.14.4",

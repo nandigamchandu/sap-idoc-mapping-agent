@@ -102,7 +102,7 @@ def test_extension_inherits_base_fields_and_attributes(result) -> None:  # type:
     fields = _by_name(item.fields)
     assert fields["ItemID"].data_type == "string"
     assert fields["ItemID"].length == 18
-    assert fields["ItemID"].type_length == "string(18)"
+    assert (fields["ItemID"].data_type, fields["ItemID"].length) == ("string", 18)
     assert fields["@action"].cardinality is Cardinality.MANDATORY
     assert fields["@action"].path == "Item/@action"
 

@@ -136,7 +136,7 @@ def test_disabled_flags(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("xml", "message"),
     [
-        ('<FLOW VERSION="3.0"><RETRY/></FLOW>', "Unsupported flow element <RETRY>"),
+        ('<FLOW VERSION="3.0"><UNKNOWNSTEP/></FLOW>', "Unsupported flow element <UNKNOWNSTEP>"),
         ('<FLOW VERSION="3.0"><MAP MODE="STANDALONE"><MAPMOVE/></MAP></FLOW>', "Unsupported map operation"),
         (
             '<FLOW VERSION="3.0"><INVOKE SERVICE="s"><MAP MODE="WEIRD"/></INVOKE></FLOW>',

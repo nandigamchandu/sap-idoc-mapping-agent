@@ -37,6 +37,9 @@ class XsdParseResult(DomainModel):
     target_namespace: StrictStr | None = None
     documents: list[DocumentDefinition] = Field(default_factory=list)
     named_complex_types: list[StrictStr] = Field(default_factory=list)
+    type_documents: list[DocumentDefinition] = Field(
+        default_factory=list, description="One document per named complex type (no global element needed)."
+    )
     warnings: list[StrictStr] = Field(default_factory=list)
 
 
@@ -82,6 +85,7 @@ class _XsdParser:
                 self._warn(f"xs:{tag} of '{loc}' is not resolved; types from it are reported by name only")
 
         documents = []
+        documents_from_types: list[DocumentDefinition] = []
         for name, element in self.elements.items():
             fields = self._element_content(element, path=name, stack=(), depth=0)
             documents.append(
@@ -92,10 +96,20 @@ class _XsdParser:
                     source_file=self.source_file,
                 )
             )
+        for name, complex_el in self.complex_types.items():
+            if name in self.elements:
+                continue
+            fields = self._complex_type_fields(complex_el, path=name, stack=(name,), depth=0)
+            documents_from_types.append(
+                DocumentDefinition(
+                    name=name, namespace=self.target_ns, fields=fields, source_file=self.source_file
+                )
+            )
         return XsdParseResult(
             target_namespace=self.target_ns,
             documents=documents,
             named_complex_types=sorted(self.complex_types),
+            type_documents=documents_from_types,
             warnings=self.warnings,
         )
 

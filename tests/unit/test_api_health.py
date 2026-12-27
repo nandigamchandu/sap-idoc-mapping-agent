@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import FakeListChatModel
 
+from app import __version__
 from app.config import Settings
 from app.llm.provider_factory import OllamaProvider
 from app.main import create_app
@@ -48,7 +49,7 @@ def test_health(client: TestClient) -> None:
     body = response.json()
     assert body["status"] == "ok"
     assert body["llm_provider"] == "ollama"
-    assert body["version"] == "0.1.0"
+    assert body["version"] == __version__
 
 
 def test_llm_health_ok(client: TestClient) -> None:

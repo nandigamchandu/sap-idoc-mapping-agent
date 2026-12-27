@@ -1,4 +1,4 @@
-"""Secure generic XML parsing and structure inference.
+"""Secure generic XML parsing.
 
 All XML in the application (including XSD and webMethods Values files) is read
 through :func:`parse_xml_bytes` / :func:`parse_xml_file`, which:
@@ -6,10 +6,6 @@ through :func:`parse_xml_bytes` / :func:`parse_xml_file`, which:
 * never resolve entities, load external DTDs or touch the network (XXE-safe);
 * reject documents that declare entities at all (billion-laughs-safe);
 * enforce a maximum input size.
-
-:func:`infer_document_from_xml` derives a field structure from an XML *instance*
-(e.g. a sample IDoc). It only reports what is present in the file: element
-paths, attributes and repetition. It does not guess data types or cardinality.
 """
 
 from __future__ import annotations
@@ -21,7 +17,7 @@ from pydantic import Field, StrictStr
 
 from app.core.exceptions import ArtifactParseError
 from app.models.base import DomainModel
-from app.models.document import DocumentDefinition, FieldDefinition
+from app.models.document import FieldDefinition
 
 DEFAULT_MAX_XML_BYTES = 50 * 1024 * 1024
 
@@ -155,19 +151,3 @@ class _Node:
                 )
             )
         return fields
-
-
-def infer_document_from_xml(
-    tree: etree._ElementTree, *, source_file: str, name: str | None = None
-) -> DocumentDefinition:
-    """Derive the element/attribute structure of an XML instance document."""
-    root = tree.getroot()
-    root_name = local_name(root.tag)
-    node = _Node(root_name)
-    node.merge(root)
-    return DocumentDefinition(
-        name=name or root_name,
-        namespace=etree.QName(root.tag).namespace,
-        fields=node.to_fields(root_name, source_file),
-        source_file=source_file,
-    )

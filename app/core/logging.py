@@ -6,6 +6,7 @@ accidental ``log.info("...", api_key=...)`` never reaches the log sink.
 
 from __future__ import annotations
 
+import io
 import logging
 import re
 import sys
@@ -29,7 +30,15 @@ def redact_sensitive(
     return event_dict
 
 
+def _use_utf8_output() -> None:
+    """Windows encodes redirected output as cp1252, which fails on characters such as an arrow."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper) and stream.encoding.lower().replace("-", "") != "utf8":
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def configure_logging(settings: Settings) -> None:
+    _use_utf8_output()
     level = logging.getLevelName(settings.log_level)
     logging.basicConfig(format="%(message)s", stream=sys.stdout, level=level, force=True)
 

@@ -113,18 +113,16 @@ def _sha256(path: Path) -> str:
 
 
 def find_package_roots(files: Iterable[PurePosixPath]) -> list[PurePosixPath]:
-    """Directories that contain a manifest.v3, plus, for files outside those, the folder holding
-    an ns/ folder up to two levels down (several uploaded archives may mix both layouts)."""
+    """Directories that contain a manifest.v3, or (without any manifest) a top-level ns/ folder."""
     files = list(files)
-    manifest_roots = {f.parent for f in files if f.name == MANIFEST}
-    roots = set(manifest_roots)
-    for f in files:
-        if any(r == _TOP or f.is_relative_to(r) for r in manifest_roots):
-            continue
-        for i, part in enumerate(f.parts[:-1][:3]):
-            if part == "ns":
-                roots.add(PurePosixPath(*f.parts[:i]))
-                break
+    roots = {f.parent for f in files if f.name == MANIFEST}
+    if not roots:
+        # No manifest anywhere: accept an ns/ folder at the top level or one level down.
+        for f in files:
+            for i, part in enumerate(f.parts[:-1][:2]):
+                if part == "ns":
+                    roots.add(PurePosixPath(*f.parts[:i]))
+                    break
     return sorted(roots)
 
 
@@ -295,7 +293,9 @@ class _Classifier:
             kind = ArtifactKind.TRIGGER
         elif node_type == "Flat File Schema":
             kind = ArtifactKind.FLAT_FILE_SCHEMA
-            notes.append("Schema definition is stored as a binary 'IDataEncoded' blob; not decoded")
+            notes.append(
+                "Schema definition is stored encoded ('IDataEncoded'); only the mapping agent decodes it"
+            )
         elif isinstance(record, dict) and record.get("node_type") == "record":
             kind = ArtifactKind.DOCUMENT_TYPE
         else:
@@ -338,12 +338,7 @@ class _Classifier:
 
 
 def build_inventory(
-    extract_root: Path,
-    *,
-    job_id: str,
-    source_archive: str,
-    max_parse_bytes: int,
-    source_archives: list[str] | None = None,
+    extract_root: Path, *, job_id: str, source_archive: str, max_parse_bytes: int
 ) -> PackageInventory:
     rel_files = sorted(
         PurePosixPath(p.relative_to(extract_root).as_posix())
@@ -426,7 +421,6 @@ def build_inventory(
     return PackageInventory(
         job_id=job_id,
         source_archive=source_archive,
-        source_archives=source_archives or [source_archive],
         packages=packages,
         artifacts=artifacts,
         warnings=warnings,

@@ -8,7 +8,7 @@ import pytest
 
 from app.core.exceptions import ArtifactParseError
 from app.models.document import Cardinality, FieldDefinition
-from app.parsers.json_parser import is_json_schema, load_json_file, parse_json_data, parse_json_file
+from app.parsers.json_parser import is_json_schema, load_json_file, parse_json_data
 
 SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -119,9 +119,3 @@ def test_size_limit(tmp_path: Path) -> None:
     path.write_text(json.dumps({"a": "x" * 100}))
     with pytest.raises(ArtifactParseError, match="size limit"):
         load_json_file(path, source_file="big.json", max_bytes=10)
-
-
-def test_parse_file_uses_stem_as_default_name(tmp_path: Path) -> None:
-    path = tmp_path / "orders.json"
-    path.write_text('{"id": 1}')
-    assert parse_json_file(path, source_file="orders.json").document.name == "orders"

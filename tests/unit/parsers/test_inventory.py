@@ -63,9 +63,6 @@ def test_package_roots() -> None:
     assert find_package_roots([p("Pkg/ns/A/node.idf")]) == [p("Pkg")]
     assert find_package_roots([p("ns/A/node.idf")]) == [p(".")]
     assert find_package_roots([p("docs/readme.txt")]) == []
-    # Several archives, one folder each: manifest and ns-only layouts mixed.
-    mixed = [p("main/manifest.v3"), p("main/ns/A/node.idf"), p("dep/ns/B/node.idf"), p("dep2/B2/ns/C/x")]
-    assert find_package_roots(mixed) == [p("dep"), p("dep2/B2"), p("main")]
 
 
 # --- classification -----------------------------------------------------------------------------
@@ -152,10 +149,10 @@ def test_statuses_reflect_available_parsers(tmp_path: Path) -> None:
 
 def test_flow_with_unknown_construct_is_a_parse_failure(tmp_path: Path) -> None:
     files = standard_package_files()
-    files[f"ns/{PKG}/maps/mapItem/flow.xml"] = b'<FLOW VERSION="3.0"><RETRY/></FLOW>'
+    files[f"ns/{PKG}/maps/mapItem/flow.xml"] = b'<FLOW VERSION="3.0"><UNKNOWNSTEP/></FLOW>'
     flow_xml = _artifact(_inventory(tmp_path, files), "mapItem/flow.xml")
     assert flow_xml.support_status is SupportStatus.PARSE_FAILED
-    assert "Unsupported flow element <RETRY>" in flow_xml.notes[0]
+    assert "Unsupported flow element <UNKNOWNSTEP>" in flow_xml.notes[0]
 
 
 def test_parse_failures_are_reported_not_dropped(tmp_path: Path) -> None:

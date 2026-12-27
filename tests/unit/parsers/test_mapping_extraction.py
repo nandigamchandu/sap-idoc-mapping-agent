@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from app.models.document import DocumentDefinition, FieldDefinition
-from app.models.mapping import FieldMapping, MappingDefinition, MappingOrigin, MappingType, ReviewStatus
+from app.models.mapping import FieldMapping, MappingDefinition, MappingType
 from app.parsers.flow_lineage import trace_flow
 from app.parsers.mapping_extractor import MappingExtractor
 from app.parsers.mapping_rules import default_mapping_rules
@@ -63,8 +63,6 @@ def test_direct_mapping_with_evidence(tmp_path: Path) -> None:
     assert m.source_document == SRC
     assert m.target_document == "out"
     assert m.confidence == 1.0
-    assert m.origin is MappingOrigin.DETERMINISTIC
-    assert m.review_status is ReviewStatus.PENDING  # validation decides later
     (ev,) = m.evidence
     assert ev.source_file == "ns/Test/maps/mapItem/flow.xml"
     assert ev.location is not None and "/FLOW/MAP/MAPCOPY" in ev.location

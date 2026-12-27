@@ -21,11 +21,6 @@ class AppError(Exception):
         self.details = details or {}
 
 
-class ConfigurationError(AppError):
-    code = "configuration_error"
-    status_code = 500
-
-
 class LLMProviderError(AppError):
     code = "llm_provider_error"
     status_code = 502
@@ -34,11 +29,6 @@ class LLMProviderError(AppError):
 class LLMConfigurationError(LLMProviderError):
     code = "llm_configuration_error"
     status_code = 500
-
-
-class LLMConnectivityError(LLMProviderError):
-    code = "llm_connectivity_error"
-    status_code = 503
 
 
 class ValidationFailedError(AppError):

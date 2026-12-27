@@ -105,23 +105,14 @@ class PackageMetadata(DomainModel):
 
 
 class PackageInventory(DomainModel):
-    """Everything found in the uploaded archive(s), including what could not be handled."""
+    """Everything found in one uploaded archive, including what could not be handled."""
 
     job_id: StrictStr
-    source_archive: StrictStr = Field(
-        description="Original upload filename (display only); the first one when several were uploaded."
-    )
-    source_archives: list[StrictStr] = Field(
-        default_factory=list, description="All uploaded filenames, in upload order (display only)."
-    )
+    source_archive: StrictStr = Field(description="Original upload filename (display only).")
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     packages: list[PackageMetadata] = Field(default_factory=list)
     artifacts: list[ArtifactMetadata] = Field(default_factory=list)
     warnings: list[StrictStr] = Field(default_factory=list)
-
-    @property
-    def unsupported_artifacts(self) -> list[ArtifactMetadata]:
-        return [a for a in self.artifacts if a.support_status is not SupportStatus.SUPPORTED]
 
     def count_by_kind(self) -> dict[str, int]:
         return dict(sorted(Counter(a.kind.value for a in self.artifacts).items()))

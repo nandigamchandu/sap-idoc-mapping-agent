@@ -181,6 +181,6 @@ def extract_mappings(parsed: ParsedPackage, rules: MappingRules | None = None) -
         "mappings_extracted",
         job_id=parsed.job_id,
         services=len(result.mappings),
-        field_mappings=len(result.all_field_mappings),
+        field_mappings=sum(len(d.field_mappings) for d in result.mappings),
     )
     return result
