@@ -91,6 +91,12 @@ app/
   core/        errors, files, logging
 ```
 
+## Evals
+
+`uv run python -m evals.run_evals --models rules,ollama:llama3.1` runs the agent on eval cases and grades its workbooks
+field by field against checked mapping specifications: accuracy, wrong rows accepted, coverage. See
+[evals/README.md](evals/README.md).
+
 ## Known limitations
 
 - **Missing dependency packages.** Translation values, canonical document types, IDoc definitions (field types and lengths) and flat file schemas often live in packages the upload depends on. Upload those packages in the same ZIP to fill the gaps.

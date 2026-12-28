@@ -31,7 +31,13 @@ def _isolated_env(
         if key.startswith(_ENV_PREFIXES):
             monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("WORK_DIR", str(tmp_path_factory.mktemp("work")))
+    # Settings() built inside the app (get_settings, the CLI) would still read the local .env.
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    from app.config import get_settings
+
+    get_settings.cache_clear()  # it may have been built from .env when the app was imported
     yield
+    get_settings.cache_clear()
 
 
 def make_settings(**overrides: Any) -> Settings:

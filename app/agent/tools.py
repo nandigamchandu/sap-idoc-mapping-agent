@@ -194,7 +194,16 @@ class RunState:
         return ToolResult(result.ok, text)
 
     def _activate(self, args: dict[str, Any]) -> ToolResult:
-        name = str(args.get("name", ""))
+        # "skill" is accepted too: smaller models send that key despite the schema.
+        name = str(args.get("name") or args.get("skill") or "")
+        if not name:
+            # Say what is wrong: weaker models send the skill under another key and then repeat it.
+            given = ", ".join(sorted(args)) or "none"
+            return ToolResult(
+                False,
+                f"activate_skill needs the argument 'name' (got: {given}), "
+                f'e.g. {{"name": "mapping-workflow"}}. Skills: {", ".join(self.skills)}',
+            )
         skill = self.skills.get(name)
         if skill is None:
             return ToolResult(False, f"No skill '{name}'. Skills: {', '.join(self.skills)}")

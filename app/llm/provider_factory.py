@@ -163,6 +163,7 @@ class OllamaProvider(LLMProvider):
             base_url=self._settings.ollama_base_url_str,
             temperature=self._settings.llm_temperature,
             format="json" if json_mode else None,
+            num_ctx=self._settings.ollama_num_ctx,
             client_kwargs={"timeout": self._settings.llm_timeout_seconds},
         )
 

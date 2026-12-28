@@ -81,6 +81,12 @@ class Settings(BaseSettings):
     # --- Ollama ------------------------------------------------------------
     ollama_model: str = "llama3.1"
     ollama_base_url: HttpUrl = HttpUrl("http://localhost:11434")
+    ollama_num_ctx: int | None = Field(
+        default=None,
+        ge=2048,
+        description="Context window in tokens; empty = Ollama's default (often 4096). Longer prompts "
+        "are cut from the start without an error, so raise it for agent runs.",
+    )
 
     # --- Azure OpenAI ------------------------------------------------------
     azure_openai_endpoint: HttpUrl | None = None

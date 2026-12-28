@@ -269,3 +269,12 @@ def test_cli_maps_the_picked_integration(
     assert main([*args, "--out", str(tmp_path / "runs")]) == 0
     assert "Status: finished" in capsys.readouterr().out
     assert len(list((tmp_path / "runs").glob("*/Mapping.xlsx"))) == 1
+
+
+def test_activate_skill_with_the_wrong_argument_says_which_one_is_needed(state: RunState) -> None:
+    result = state.call("activate_skill", {"skil": "mapping-workflow"})
+    assert not result.ok
+    assert "needs the argument 'name' (got: skil)" in result.text
+    assert state.call("activate_skill", {"name": "mapping-workflow"}).ok
+    assert state.call("activate_skill", {"skill": "field-lineage"}).ok  # alias smaller models send
+    assert not state.call("activate_skill", {"skill": "made-up"}).ok

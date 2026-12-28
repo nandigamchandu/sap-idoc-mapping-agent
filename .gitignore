@@ -30,3 +30,7 @@ runs/
 # Customer material: sample packages, reference workbooks, generated workbooks at the root
 samples/
 /*.xlsx
+
+# Eval cases name customer files; eval results contain customer data
+evals/cases/
+evals/results/

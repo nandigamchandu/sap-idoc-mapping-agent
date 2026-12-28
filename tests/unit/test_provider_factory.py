@@ -165,3 +165,9 @@ async def test_azure_health_does_not_leak_key(azure_settings: Settings) -> None:
     result = await provider.check_health()
     assert result.status == "ok"
     assert "test-secret-key" not in result.model_dump_json()
+
+
+def test_ollama_context_window_is_passed_only_when_set() -> None:
+    assert OllamaProvider(make_settings()).get_chat_model().num_ctx is None  # type: ignore[attr-defined]
+    model = OllamaProvider(make_settings(ollama_num_ctx=12288)).get_chat_model()
+    assert model.num_ctx == 12288  # type: ignore[attr-defined]
