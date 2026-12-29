@@ -19,8 +19,9 @@ from app.agent.review import Review, apply_review
 from app.agent.runner import AgentRunner, open_state, resume_decisions
 from app.agent.tools import TOOL_SCHEMAS, RunState
 from app.cli import main
-from tests.agent_package import write_upload
+from tests.agent_package import relay_files, write_upload
 from tests.conftest import make_settings
+from tests.package_builder import write_zip
 
 TEMPLATE = Path(__file__).parents[3] / "templates" / "mapping_spec_template.xlsx"
 
@@ -68,6 +69,19 @@ def test_trigger_filters_decide_which_subscriber_belongs_to_the_publisher(tmp_pa
     ]
 
 
+def test_a_service_that_subscribes_and_publishes_is_one_integration(tmp_path: Path) -> None:
+    staging = tmp_path / "s"
+    staging.mkdir()
+    upload = write_zip(tmp_path / "Relay.zip", dict(relay_files()))
+    found = find_integrations(load_project([upload], staging, make_settings()))
+    assert [(i.subscriber, i.style) for i in found] == [("Relay.services:forward", "subscribe/publish")]
+    assert found[0].name == "Source:Item → Relay:Item (forward)"
+    assert found[0].notes == [
+        "The publisher of Source.docs:Item is not in the upload",
+        "No subscriber of Relay.docs:Item is in the upload",
+    ]
+
+
 def test_rows_are_joined_from_the_idoc_to_the_target(state: RunState) -> None:
     sku = _row(state, "SKU").candidates[0]
     assert (sku.logic, sku.condition) == ("E1MARAM/MATNR", "")
@@ -105,6 +119,12 @@ def test_a_row_must_be_traced_before_it_is_decided(state: RunState) -> None:
     assert "trace the row" in str(_decide(state, "NAME", "accept_code"))
     state.call("trace_field", {"rows": [_row(state, "NAME").id]})
     assert _decide(state, "NAME", "accept_code")["accepted"]
+
+
+def test_a_row_that_needs_a_missing_service_cannot_be_accepted(state: RunState) -> None:
+    _ready(state)
+    state.call("trace_field", {"rows": [_row(state, "STOCK").id]})
+    assert "missing_dependency" in str(_decide(state, "STOCK", "accept_code")["rejected"])
 
 
 def test_invented_corrections_are_rejected(state: RunState) -> None:

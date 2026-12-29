@@ -58,8 +58,10 @@ def describe(prov: Prov | None, rules: MappingRules, depth: int = 0) -> str:
         for condition, option in prov.options:
             text = describe(option, rules, depth + 1)
             if text != "no value":
-                parts.append(f"{text} when {condition}")
-        return "; ".join(parts) or "no value"
+                parts.append((text, condition))
+        if len(parts) == 2 and parts[0][0] == parts[1][0] and _opposite(parts[0][1], parts[1][1]):
+            return parts[0][0]
+        return "; ".join(f"{text} when {condition}" for text, condition in parts) or "no value"
     if isinstance(prov, Record):
         if prov.base is None:
             return "record built field by field"
@@ -67,6 +69,12 @@ def describe(prov: Prov | None, rules: MappingRules, depth: int = 0) -> str:
     if isinstance(prov, Unresolved):
         return f"origin not found ({prov.reason})"
     return "unknown"
+
+
+def _opposite(first: str, second: str) -> bool:
+    """``x is null`` and ``x is not null``, in either order."""
+    shorter, longer = sorted((first, second), key=len)
+    return shorter.endswith(" is null") and longer == f"{shorter.removesuffix(' null')} not null"
 
 
 def _call(prov: CallOutput, rules: MappingRules, depth: int) -> str:
@@ -81,6 +89,11 @@ def _call(prov: CallOutput, rules: MappingRules, depth: int) -> str:
     translation = rules.translation_rule(call.service)
     if translation is not None and has(translation.object_param):
         return f"{arg(translation.value_param)} translated with object {arg(translation.object_param)}"
+    setting = rules.setting_rule(call.service)
+    if setting is not None and has(setting.key_param):
+        key = arg(setting.key_param)
+        value = rules.setting_values.get(key.strip("'"))
+        return f"{setting.label} of setting {key}" + (f" ('{value}')" if value is not None else "")
     lookup = rules.lookup_rule(call.service)
     if lookup is not None:
         return f"{arg(lookup.key_param)} looked up in the inline table ({_table(call, lookup.table_param)})"

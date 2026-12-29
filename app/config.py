@@ -77,6 +77,13 @@ class Settings(BaseSettings):
     agent_template_path: Path = Path("templates/mapping_spec_template.xlsx")
     agent_max_steps: int | None = Field(default=None, gt=0, description="Default: scales with the rows.")
     agent_max_tokens: int = Field(default=1_500_000, gt=0)
+    agent_max_minutes: int = Field(default=60, gt=0, description="A run stops after this long.")
+    tmf_values_path: Path | None = Field(
+        default=None, description='JSON of TMF settings, e.g. {"IDOCType": "WMMBID01"}.'
+    )
+    api_token: SecretStr | None = Field(
+        default=None, description="When set, the job API needs it in the X-API-Key header."
+    )
 
     # --- Ollama ------------------------------------------------------------
     ollama_model: str = "llama3.1"

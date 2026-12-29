@@ -39,6 +39,15 @@ _FLAGGED = {"needs review", "missing dependency"}
 _CONST = re.compile(r"^constant\s+'(.*?)'", re.I | re.S)
 _TRANSLATION = re.compile(r"(?:object|translation)\s+'([^']+)'", re.I)
 _POSITION = re.compile(r"position\s+(\d+)", re.I)
+_CONDITIONAL = re.compile(r"\b(?:if|when|unless)\b", re.I)
+
+# What the analysts' wording asks for, and what the agent's rule must then say.
+_OPERATIONS = [
+    (re.compile(r"^direct (?:mapping|copy)", re.I), re.compile(r"^direct copy", re.I)),
+    (re.compile(r"\btrim", re.I), re.compile(r"trim|without leading", re.I)),
+    (re.compile(r"\bfirst \w+ char", re.I), re.compile(r"position|first|substring", re.I)),
+    (re.compile(r"\bTMF value", re.I), re.compile(r"TMF value", re.I)),
+]
 
 
 @dataclass
@@ -150,6 +159,11 @@ def _compare(exp: ExpectedField, got: AgentRow) -> dict[str, bool | None]:
         checks["constant_value"] = bool(match and match.group(1).strip() == exp.constant_value.strip())
     if exp.idoc_sources and exp.category in (MAPPED, TRANSLATION):
         checks["idoc_source"] = bool(exp.idoc_sources & got.idoc_sources) if got.idoc_sources else False
+    if exp.category == MAPPED and _CONDITIONAL.search(exp.rule_text):
+        checks["condition"] = bool(_CONDITIONAL.search(got.logic))
+    for wording, shown in _OPERATIONS:
+        if exp.category == MAPPED and wording.search(exp.rule_text):
+            checks["operation"] = bool(shown.search(got.logic))
     if exp.position is not None and got.position is not None:
         checks["position"] = exp.position == got.position
     return checks

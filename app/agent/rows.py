@@ -554,6 +554,7 @@ class RowBuilder:
         candidates: list[Candidate] = []
         flags: list[str] = []
         missing: set[str] = set()
+        java: set[str] = set()
         for service, m in items:
             joined, condition = self._join(service, m)
             text = joined.text
@@ -562,6 +563,8 @@ class RowBuilder:
                 for s in _SERVICE_NAME.findall(f"{m.expression or ''} {joined.text} {' '.join(joined.notes)}")
                 if not BUILT_IN.match(s) and s in self.integration.missing_services
             }
+            named = _SERVICE_NAME.findall(f"{m.expression or ''} {joined.text}")
+            java |= self.project.java_services.intersection(named)
             translation_only = {r.service for r in self.project.rules.translation_services}
             missing |= services - translation_only
             candidates.append(
@@ -601,6 +604,8 @@ class RowBuilder:
             flags.append(f"a disabled step also writes it (line {lines}); disabled steps never run")
         if missing:
             flags.append("uses a service that is not in the upload")
+        if java:
+            flags.append(f"Java code is not analysed: check {', '.join(sorted(java))}")
         if not merged and name.upper() == "RECORD_ID":
             flags.append(
                 "record identifier: no flow step writes it, and the upload has no flat file schema for it"

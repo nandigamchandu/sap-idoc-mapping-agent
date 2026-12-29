@@ -380,6 +380,7 @@ class JobService:
             folder,
             max_steps=self.settings.agent_max_steps,
             max_tokens=self.settings.agent_max_tokens,
+            max_seconds=self.settings.agent_max_minutes * 60,
             on_step=on_step,
         )
         result = asyncio.run(runner.run())
@@ -390,9 +391,13 @@ class JobService:
 
     def _state(self, job: Job, number: int, *, actor: str = "agent", review_all: bool = False) -> RunState:
         project, integrations = self._load(job)
+        wanted = job.integrations[number - 1].id
+        integration = next((i for i in integrations if i.id == wanted), None)
+        if integration is None:
+            raise ConflictError("The list of integrations changed; upload the packages again")
         return open_state(
             project,
-            integrations[number - 1],
+            integration,
             template=self.settings.agent_template_path,
             workbook=self._run_dir(job.job_id, number) / "Mapping.xlsx",
             actor=actor,

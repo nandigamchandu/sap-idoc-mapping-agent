@@ -2,6 +2,7 @@
 
 * publisher -> document -> subscriber, when a trigger subscribes to what a flow publishes and the
   trigger's filter does not rule the publisher out;
+* one service that subscribes to a document and publishes its result (subscribe -> map -> publish);
 * a publisher or a subscriber alone, when the other half is not in the upload;
 * a flow nothing in the upload starts (invoked from outside: REST, SOAP, scheduler, another package).
 
@@ -102,6 +103,7 @@ def find_integrations(project: Project) -> list[Integration]:
             item.notes.append(f"The publisher of {s.document_type} is not in the upload")
             found.append(item)
 
+    found = _join_own_publications(found)
     for item in found:
         _attach_delivery(project, item)
     called = {c for name, calls in project.calls.items() for c in calls if c != name}
@@ -120,6 +122,30 @@ def find_integrations(project: Project) -> list[Integration]:
             if service and copies.get(service):
                 item.notes.append(f"Same logic also in: {', '.join(copies[service])}")
     return _unique(found)
+
+
+def _join_own_publications(items: list[Integration]) -> list[Integration]:
+    """Drop a "publisher only" entry whose rows an entry started by a trigger already holds.
+
+    A service that a trigger starts and that publishes its result is one integration, not two.
+    """
+    result = list(items)
+    for published in items:
+        if published.style != "publisher only":
+            continue
+        started = [
+            i
+            for i in result
+            if i.subscriber == published.publisher and set(published.targets) <= set(i.targets)
+        ]
+        if not started:
+            continue
+        result.remove(published)
+        for item in started:
+            if item.style == "subscriber only":
+                item.style = "subscribe/publish"
+            item.notes += [n for n in published.notes if n not in item.notes]
+    return result
 
 
 def _unique(items: list[Integration]) -> list[Integration]:
@@ -255,8 +281,16 @@ def _build(
         else list(dict.fromkeys(t for n in final for t in document_targets(project, n)))
     )
     source = _source_name(project, upstream or final) or document or "input"
+    names = [_target_name(project, final, t) for t in targets[:3]]
+    if subscriber and not publisher and document:
+        # The trigger's document is the input. A field inside it, such as "data" above data/IDOC/...,
+        # would otherwise be taken for the name of the source.
+        source = _short(document)
+        if source in names:  # same name in two packages: say which is which
+            source = f"{_package(document)}:{source}"
+            names = [f"{_package(t)}:{n}" if ":" in t else n for t, n in zip(targets, names, strict=False)]
     missing = _missing(project, services)
-    shown = ", ".join(_target_name(project, final, t) for t in targets[:3])
+    shown = ", ".join(names)
     shown += f" +{len(targets) - 3}" if len(targets) > 3 else ""
     route = " → ".join(_short(n) for n in (publisher, subscriber) if n)
     return Integration(
@@ -295,6 +329,10 @@ def _attach_delivery(project: Project, item: Integration) -> None:
 
 def _short(name: str) -> str:
     return name.rsplit(":", 1)[-1]
+
+
+def _package(name: str) -> str:
+    return name.split(":")[0].split(".")[0]
 
 
 def _target_name(project: Project, final: list[str], target: str) -> str:

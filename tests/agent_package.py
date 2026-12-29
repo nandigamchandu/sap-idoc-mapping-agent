@@ -120,6 +120,22 @@ def package_files(prefix: str = "Shop/") -> dict[str, str]:
     }
 
 
+def relay_files() -> dict[str, str]:
+    """One service that a trigger starts and that publishes its result under another document type."""
+    ns = "ns/Relay"
+    source, target = "Source.docs:Item", "Relay.docs:Item"
+    trigger = _trigger("Relay.services:forward", "ITEM").replace(ITEM, source)
+    return {
+        "manifest.v3": '<Values version="2.0"><value name="name">Relay</value></Values>',
+        f"{ns}/trg/onItem/node.ndf": trigger,
+        f"{ns}/services/forward/node.ndf": _service([_field(source, "recref", source)], []),
+        f"{ns}/services/forward/flow.xml": flow_xml(
+            map_(copy(f"{source}/data/IDOC/E1MARAM/MATNR", f"{target}/ID")),
+            invoke("pub.publish:publish", [set_("documentTypeName", target), copy(target, "document")], []),
+        ),
+    }
+
+
 def write_upload(tmp_path: Path) -> list[Path]:
     """The package as a ZIP inside a ZIP, and an XSD beside it."""
     inner = write_zip(tmp_path / "Shop.zip", dict(package_files("")))

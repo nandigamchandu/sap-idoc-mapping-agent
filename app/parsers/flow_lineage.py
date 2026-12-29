@@ -295,6 +295,7 @@ class FlowTracer:
         # Variables this flow writes itself. An absent read of one of these means "not set on
         # this path", not "provided by the caller".
         self.locals = _written_roots(service)
+        self.assembled = _written_roots(service, fields_only=True)
         self.known_outputs = {**wmpublic_outputs(), **(service_outputs or {})}
         self.result = TraceResult(service=service.namespace)
         self._seq = itertools.count()
@@ -352,6 +353,10 @@ class FlowTracer:
                 return CallOutput(event.call, path, inferred=False)
         if path.root in self.targets:
             return Unset()  # this service's own output, not written yet
+        if tomb_seq < 0 and path.root in self.assembled:
+            # A record this flow builds field by field: on a path that did not write it, it has no value.
+            # Guessing an unknown call here credits, say, a logging service with every field.
+            return Unset()
         # A variable first read after one unknown call keeps that origin when it is read again later.
         known = self._first_origin.get(path.root)
         if known is not None and any(e is known for e in later):
@@ -705,7 +710,7 @@ def _initialiser_fields(
     return tuple(leaves)
 
 
-def _written_roots(service: FlowService) -> set[str]:
+def _written_roots(service: FlowService, *, fields_only: bool = False) -> set[str]:
     from app.parsers.flow_parser import iter_map_operations
 
     roots: set[str] = set()
@@ -713,7 +718,9 @@ def _written_roots(service: FlowService) -> set[str]:
         for attr in ("to_path", "field"):
             raw = getattr(op, attr, None)
             if isinstance(raw, str) and not isinstance(op, MapDelete):
-                roots.add(parse_path(raw).root)
+                path = parse_path(raw)
+                if not fields_only or len(path.segments) > 1:
+                    roots.add(path.root)
     return roots
 
 

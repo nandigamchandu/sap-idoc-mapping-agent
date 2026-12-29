@@ -141,6 +141,27 @@ def test_unknown_service_output_is_inferred_and_flagged(tmp_path: Path) -> None:
     assert any("inferred" in n for n in m.notes)
 
 
+def test_unknown_call_is_not_credited_with_a_variable_the_flow_builds(tmp_path: Path) -> None:
+    d, _ = _extract(
+        tmp_path,
+        invoke("other.pkg:log", [set_("text", "start")], []),
+        branch(map_(copy(f"{SRC}/A", "item/A"), name="X"), switch=f"/{SRC}/Kind"),
+        map_(copy("item/A", "out/A")),
+    )
+    assert all("other.pkg:log" not in (r.expression or "") for r in _rows(d, "A"))
+    assert [r.source_field for r in _rows(d, "A")] == ["A"]
+
+
+def test_passing_a_value_on_to_a_call_keeps_its_unknown_origin(tmp_path: Path) -> None:
+    d, _ = _extract(
+        tmp_path,
+        invoke("other.pkg:start", [], []),
+        invoke("other.pkg:log", [copy("instance", "instance")], []),
+        map_(copy("instance", "out/A")),
+    )
+    assert any("inferred" in n for n in _one(d, "A").notes)
+
+
 def test_wmpublic_output_is_attributed_by_signature(tmp_path: Path) -> None:
     d, _ = _extract(
         tmp_path,

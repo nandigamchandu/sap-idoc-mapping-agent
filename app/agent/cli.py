@@ -97,6 +97,7 @@ async def run_agent_command(args: argparse.Namespace, settings: Settings) -> int
             run_dir,
             max_steps=settings.agent_max_steps,
             max_tokens=settings.agent_max_tokens,
+            max_seconds=settings.agent_max_minutes * 60,
             on_step=print,
         )
         result = await runner.run()

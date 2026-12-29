@@ -36,6 +36,7 @@ class LLMModel:
     """Azure OpenAI or Ollama with native tool calling."""
 
     label = "agent"
+    guided = True  # the runner does the fixed opening steps
 
     def __init__(self, provider: LLMProvider) -> None:
         self._model = provider.get_chat_model().bind_tools(TOOL_SCHEMAS)

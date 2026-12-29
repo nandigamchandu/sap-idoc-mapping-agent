@@ -94,3 +94,13 @@ uv run pytest                        # unit + e2e tests (synthetic data only)
 uv run pytest -m e2e                 # end-to-end checks through the API and CLI
 uv run pytest -m ollama              # live LLM check (skips if Ollama is unreachable)
 ```
+
+## Optional settings
+
+| Variable | Default | What it does |
+|---|---|---|
+| `API_TOKEN` | not set | When set, every `/api/v1/jobs` request needs the header `X-API-Key`. Set it before others can reach the API |
+| `AGENT_MAX_MINUTES` | 60 | A run stops after this long; open rows go to review |
+| `TMF_VALUES_PATH` | not set | JSON of TMF settings, e.g. `{"IDOCType": "WMMBID01"}`; the workbook shows the values beside the names |
+
+A failed LLM call is tried three times before the run fails.

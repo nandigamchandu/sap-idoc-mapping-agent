@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 from dataclasses import dataclass, field
@@ -12,7 +13,7 @@ from app.core.exceptions import AppError, ArtifactParseError, InvalidUploadError
 from app.models.document import DocumentDefinition
 from app.models.flow import FlowService, FlowStep, InvokeStep, MapCopy
 from app.models.mapping import FieldMapping, MappingDefinition, MappingType
-from app.models.package import PackageInventory
+from app.models.package import ArtifactKind, PackageInventory
 from app.parsers.flat_file_schema import FlatFileSchema, read_flat_file_schemas
 from app.parsers.flow_lineage import trace_flow
 from app.parsers.flow_parser import iter_map_operations
@@ -60,6 +61,14 @@ class Project:
     @property
     def known_services(self) -> set[str]:
         return set(self.parsed.service_outputs) | set(self.services)
+
+    @property
+    def java_services(self) -> set[str]:
+        return {
+            a.namespace
+            for a in self.inventory.artifacts
+            if a.kind is ArtifactKind.JAVA_SERVICE and a.namespace
+        }
 
     @property
     def documents(self) -> dict[str, DocumentDefinition]:
@@ -125,6 +134,16 @@ def stage_inputs(inputs: list[Path], staging: Path, settings: Settings) -> list[
     return warnings
 
 
+def _tmf_values(path: Path) -> dict[str, str]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        raise InputError(f"TMF values file could not be read: {path.name}") from exc
+    if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
+        raise InputError('TMF values file must be a JSON object of name to text, e.g. {"IDOCType": "X"}')
+    return data
+
+
 def load_project(inputs: list[Path], staging: Path, settings: Settings) -> Project:
     warnings = stage_inputs(inputs, staging, settings)
     max_bytes = settings.max_parse_file_size_bytes
@@ -135,6 +154,8 @@ def load_project(inputs: list[Path], staging: Path, settings: Settings) -> Proje
     if not parsed.flow_services:
         raise InputError("No webMethods flow services found in the input")
     rules = load_mapping_rules(settings.mapping_rules_path)
+    if settings.tmf_values_path:
+        rules = rules.model_copy(update={"setting_values": _tmf_values(settings.tmf_values_path)})
     subscriptions, trigger_warnings = read_subscriptions(staging, inventory, max_bytes=max_bytes)
     publications = [p for s in parsed.flow_services for p in read_publications(s)]
     schemas: list[DocumentDefinition] = []

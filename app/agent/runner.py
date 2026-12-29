@@ -6,7 +6,9 @@ reached. A run that stops early still writes the workbook; its open rows are mar
 
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -22,7 +24,7 @@ from app.agent.model import DecisionModel
 from app.agent.project import Project
 from app.agent.rows import RowBuilder
 from app.agent.skills_loader import load_skills
-from app.agent.tools import RunState
+from app.agent.tools import TOOL_SCHEMAS, RunState
 from app.core.files import read_text, write_text
 from app.core.logging import get_logger
 
@@ -45,6 +47,9 @@ KEEP_RESULTS = 4
 _OLD_RESULT_CHARS = 200
 _MAX_IDLE = 3
 _MAX_SAME_REFUSAL = 3
+_RETRY_DELAYS = (2.0, 8.0)  # seconds before the second and third try of a failed LLM call
+_OPENING_SKILLS = ("mapping-workflow", "field-lineage", "decision-rules")
+_TOOL_NAMES = frozenset(t["function"]["name"] for t in TOOL_SCHEMAS)
 
 
 @dataclass
@@ -71,6 +76,7 @@ class AgentRunner:
         max_steps: int | None = None,
         max_tokens: int = 1_500_000,
         on_step: Callable[[str], None] | None = None,
+        max_seconds: float | None = None,
     ) -> None:
         self.state = state
         self.model = model
@@ -78,6 +84,7 @@ class AgentRunner:
         undecided = sum(1 for r in state.rows if not r.settled)
         self.max_steps = max_steps or min(300, max(40, 20 + undecided))
         self.max_tokens = max_tokens
+        self.max_seconds = max_seconds
         self.on_step = on_step or (lambda _: None)
         self.transcript: list[dict[str, Any]] = []
         self.input_tokens = self.output_tokens = 0
@@ -114,8 +121,11 @@ class AgentRunner:
             f"Map this integration: {i.name}\nStyle: {i.style}\nServices: {chain}\n"
             f"Targets: {', '.join(i.targets)}"
         )
+        if getattr(self.model, "guided", False):
+            task = self._open(task)
         messages: list[BaseMessage] = [HumanMessage(task)]
         status, reason, steps, idle = "incomplete", "", 0, 0
+        started = time.monotonic()
         refused, same = "", 0
         while True:
             if steps >= self.max_steps:
@@ -124,14 +134,27 @@ class AgentRunner:
             if self.input_tokens + self.output_tokens >= self.max_tokens:
                 reason = f"token limit reached ({self.max_tokens})"
                 break
+            left_seconds = None
+            if self.max_seconds is not None:
+                left_seconds = self.max_seconds - (time.monotonic() - started)
+                if left_seconds <= 0:
+                    reason = f"time limit reached ({self.max_seconds / 60:g} minutes)"
+                    break
             steps += 1
             try:
-                reply = await self.model.next(self._system(), self._trim(messages))
+                reply = await asyncio.wait_for(self._ask(messages), left_seconds)
+            except TimeoutError as exc:
+                if self.max_seconds is not None and time.monotonic() - started >= self.max_seconds:
+                    reason = f"time limit reached ({self.max_seconds / 60:g} minutes)"
+                else:
+                    status, reason = "failed", f"LLM call failed: {type(exc).__name__}"
+                break
             except Exception as exc:  # noqa: BLE001 - provider SDKs raise many error types
                 logger.error("agent_model_failed", error_type=type(exc).__name__)
                 status, reason = "failed", f"LLM call failed: {type(exc).__name__}: {str(exc)[:300]}"
                 break
             self._count(reply)
+            reply = _with_written_call(reply, steps)
             messages.append(reply)
             if not reply.tool_calls:
                 idle += 1
@@ -165,6 +188,31 @@ class AgentRunner:
             self.state.close_open(f"not decided: {reason}"[:600])
             self.state.write()
         return self._store(status, reason, steps)
+
+    async def _ask(self, messages: list[BaseMessage]) -> AIMessage:
+        """One model call; a short network or service fault must not end the run."""
+        for delay in _RETRY_DELAYS:
+            try:
+                return await self.model.next(self._system(), self._trim(messages))
+            except Exception as exc:  # noqa: BLE001 - provider SDKs raise many error types
+                logger.warning("agent_model_retry", error_type=type(exc).__name__)
+                await asyncio.sleep(delay)
+        return await self.model.next(self._system(), self._trim(messages))
+
+    def _open(self, task: str) -> str:
+        """The steps every run starts with. Smaller models stall on them, and nothing is decided."""
+        for name in _OPENING_SKILLS:
+            self._run_tool(0, "activate_skill", {"name": name})
+        analysed = self._run_tool(0, "analyze_rows", {})
+        return (
+            f"{task}\n\nThe skills {', '.join(_OPENING_SKILLS)} are active and analyze_rows has run:\n"
+            f"{analysed}\nStart with trace_field on the first open rows."
+        )
+
+    def _run_tool(self, step: int, name: str, args: dict[str, Any]) -> str:
+        result = self.state.call(name, args)
+        self._log(step, name, args, result.ok, result.text)
+        return result.text
 
     def _count(self, reply: AIMessage) -> None:
         usage = reply.usage_metadata
@@ -208,6 +256,22 @@ class AgentRunner:
         ):
             write_text(self.run_dir / name, json.dumps(value, indent=2, ensure_ascii=False))
         return result
+
+
+def _with_written_call(reply: AIMessage, step: int) -> AIMessage:
+    """Some small models write the tool call as JSON text. It is checked like any other call."""
+    text = str(reply.content).strip().strip("`").removeprefix("json").strip()
+    if reply.tool_calls or not text.startswith("{"):
+        return reply
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return reply
+    name = data.get("name")
+    args = data.get("parameters", data.get("arguments"))
+    if name not in _TOOL_NAMES or not isinstance(args, dict):
+        return reply
+    return AIMessage("", tool_calls=[{"name": name, "args": args, "id": f"written_{step}"}])
 
 
 def open_state(

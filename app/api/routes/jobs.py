@@ -2,9 +2,22 @@
 
 from __future__ import annotations
 
+import hmac
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, Path, Query, Request, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Header,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse
 from pydantic import WithJsonSchema
 
@@ -23,7 +36,19 @@ _ERRORS: dict[int | str, dict[str, Any]] = {
         status.HTTP_413_CONTENT_TOO_LARGE,
     )
 }
-router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"], responses=_ERRORS)
+
+
+def _check_token(request: Request, x_api_key: Annotated[str | None, Header()] = None) -> None:
+    token = request.app.state.settings.api_token
+    if token is None:
+        return
+    if not hmac.compare_digest((x_api_key or "").encode(), token.get_secret_value().encode()):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "A valid X-API-Key header is required")
+
+
+router = APIRouter(
+    prefix="/api/v1/jobs", tags=["jobs"], responses=_ERRORS, dependencies=[Depends(_check_token)]
+)
 
 
 def _service(request: Request) -> JobService:

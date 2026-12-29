@@ -33,6 +33,15 @@ class LookupServiceRule(DomainModel):
     output_param: StrictStr
 
 
+class SettingServiceRule(DomainModel):
+    """Reads a configured value kept outside the package, such as a TMF setting."""
+
+    service: StrictStr
+    key_param: StrictStr = Field(description="Input naming the setting.")
+    output_param: StrictStr
+    label: StrictStr = Field(default="setting", description="What the workbook calls the value.")
+
+
 class PassthroughServiceRule(DomainModel):
     """A service whose output is assembled from its inputs (e.g. list append).
 
@@ -50,6 +59,10 @@ class MappingRules(DomainModel):
     translation_services: list[TranslationServiceRule] = Field(default_factory=list)
     lookup_services: list[LookupServiceRule] = Field(default_factory=list)
     passthrough_services: list[PassthroughServiceRule] = Field(default_factory=list)
+    setting_services: list[SettingServiceRule] = Field(default_factory=list)
+    setting_values: dict[str, str] = Field(
+        default_factory=dict, description="Known values of settings, shown beside their names."
+    )
     # IS flat-file schema bookkeeping fields: populated by the FF schema, never by map steps.
     flat_file_system_fields: list[StrictStr] = Field(
         default_factory=lambda: ["@record-id", "@segment-id", "@area", "@position", "@record-count"]
@@ -61,6 +74,9 @@ class MappingRules(DomainModel):
     def lookup_rule(self, service: str) -> LookupServiceRule | None:
         return next((r for r in self.lookup_services if r.service == service), None)
 
+    def setting_rule(self, service: str) -> SettingServiceRule | None:
+        return next((r for r in self.setting_services if r.service == service), None)
+
     def declared_outputs(self) -> dict[str, frozenset[str]]:
         """Outputs these rules declare, used by lineage tracing for services outside the upload."""
         outputs: dict[str, frozenset[str]] = {}
@@ -68,11 +84,21 @@ class MappingRules(DomainModel):
             outputs[rule.service] = frozenset({rule.output_param})
         for lookup in self.lookup_services:
             outputs[lookup.service] = frozenset({lookup.output_param})
+        for setting in self.setting_services:
+            outputs[setting.service] = frozenset({setting.output_param})
         return outputs
 
 
 def default_mapping_rules() -> MappingRules:
     return MappingRules(
+        setting_services=[
+            SettingServiceRule(
+                service="SG001_TMF_Client.pub:getSetting",
+                key_param="key",
+                output_param="value",
+                label="TMF value",
+            )
+        ],
         translation_services=[
             TranslationServiceRule(
                 service="MU007_USREGION_TranslationObjects_v1:getXrefObjectDataValue",

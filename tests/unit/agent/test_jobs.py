@@ -9,6 +9,7 @@ from pathlib import Path
 
 import openpyxl
 import pytest
+from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, BaseMessage
 
 from app.agent.jobs import Job, JobService, RowView, Run, RunStatus, safe_file_name
@@ -25,6 +26,7 @@ from app.core.exceptions import (
     UploadTooLargeError,
     ValidationFailedError,
 )
+from app.main import create_app
 from tests.agent_package import write_upload
 from tests.conftest import make_settings
 from tests.package_builder import build_zip
@@ -41,6 +43,16 @@ class FakeUpload:
         end = len(self._data) if size < 0 else size
         chunk, self._data = self._data[:end], self._data[end:]
         return chunk
+
+
+def test_the_job_api_needs_the_token_when_one_is_set(tmp_path: Path) -> None:
+    settings = make_settings(work_dir=tmp_path / "var", api_token="right")
+    with TestClient(create_app(settings)) as client:
+        url = f"/api/v1/jobs/{'0' * 32}"
+        assert client.get(url).status_code == 401
+        assert client.get(url, headers={"X-API-Key": "wrong"}).status_code == 401
+        assert client.get(url, headers={"X-API-Key": "right"}).status_code == 404
+        assert client.get("/health").status_code != 401
 
 
 @pytest.fixture
