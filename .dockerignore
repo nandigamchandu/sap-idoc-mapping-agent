@@ -1,0 +1,39 @@
+# Only pyproject.toml, uv.lock, app/ and templates/ are needed to build the image.
+# Everything else stays out: secrets, customer files, results, caches and tooling.
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Customer and generated files
+samples/
+Input/
+runs/
+var/
+evals/
+*.xlsx
+!templates/*.xlsx
+*.zip
+
+# Development
+.git/
+.gitignore
+.gitattributes
+.venv/
+tests/
+docs/
+windows/
+**/__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.python-version
+.DS_Store
+.vscode/
+.idea/
+Dockerfile
+.dockerignore
+README.md
