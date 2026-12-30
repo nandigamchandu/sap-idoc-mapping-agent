@@ -1,0 +1,19 @@
+{
+  "translation_services": [
+    {
+      "service": "MU007_USREGION_TranslationObjects_v1:getXrefObjectDataValue",
+      "object_param": "objectName",
+      "value_param": "In_Value",
+      "output_param": "Out_Value",
+      "defined_in_package": "MU007_USREGION_TranslationObjects_v1"
+    }
+  ],
+  "setting_services": [
+    {
+      "service": "SG001_TMF_Client.pub:getSetting",
+      "key_param": "key",
+      "output_param": "value",
+      "label": "TMF value"
+    }
+  ]
+}

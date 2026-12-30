@@ -190,7 +190,7 @@ class MappingExtractor:
             mapping_type=mapping_type,
             expression=extra.get("expression"),
             constant_value=extra.get("constant_value"),
-            condition=" AND ".join(conditions) or None,
+            condition=_all_of(conditions),
             logic=describe(prov, self.rules),
             transformation=extra.get("transformation"),
             translation_object=extra.get("translation_object"),
@@ -350,6 +350,23 @@ class MappingExtractor:
 
 
 # --- rendering & helpers --------------------------------------------------------------------------
+
+
+def _all_of(conditions: tuple[str, ...]) -> str | None:
+    """Join nested conditions with AND, bracketing any that holds an OR of its own."""
+    if len(conditions) > 1:
+        conditions = tuple(f"({c})" if _has_open_or(c) else c for c in conditions)
+    return " AND ".join(conditions) or None
+
+
+def _has_open_or(condition: str) -> bool:
+    """An "or" / "||" outside every bracket and quote."""
+    bare = re.sub(r"'[^']*'|\"[^\"]*\"|/\^[^/]*\$/", "", condition)
+    while "(" in bare:
+        bare, count = re.subn(r"\([^()]*\)", "", bare)
+        if not count:
+            break
+    return bool(re.search(r"\|\||\bor\b", bare))
 
 
 def assign_mapping_ids(service: str, mappings: list[FieldMapping]) -> None:

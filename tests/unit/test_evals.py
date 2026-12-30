@@ -97,6 +97,7 @@ def test_answer_key_reads_categories_sources_and_aliases(tmp_path: Path) -> None
 def test_names_compare_without_case_punctuation_or_occurrence() -> None:
     assert norm("record-id") == norm("RECORD_ID") == "RECORDID"
     assert norm("SKUA (2 of 3)") == "SKUA"
+    assert norm("SKUA (SOME_CODE)") == "SKUA"
 
 
 @pytest.mark.parametrize(

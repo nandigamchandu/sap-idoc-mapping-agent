@@ -40,6 +40,7 @@ _SERVICE_NAME = re.compile(r"\b[A-Za-z_][\w.]*:[A-Za-z_]\w*")
 _OTHERWISE = "none of the preceding conditions hold"
 _MAX_HOPS = 4
 _MAX_ALTERNATIVES = 6
+_MAX_LABEL = 40
 _ASSEMBLED = "record built field by field"
 _EXISTS = re.compile(r"^([\w@*./:-]+)(?: \(from [\w@*./:-]+\))? is not null$")
 
@@ -86,6 +87,8 @@ class Candidate:
     notes: list[str]
     settled: bool
     via: list[str] = field(default_factory=list)
+    from_schema: bool = False  # written by the flat file conversion, not by a flow step
+    used: list[FieldInfo] = field(default_factory=list)  # source fields only the rule or condition reads
 
 
 @dataclass
@@ -335,7 +338,10 @@ class RowBuilder:
                 replacement = parts[0][0].text
             else:
                 clean = False
-                replacement = "[" + "; ".join(j.text + _when(when, len(parts)) for j, when, _ in parts) + "]"
+                cases = [(j.text, when) for j, when, _ in parts]
+                if len(writers) <= _MAX_ALTERNATIVES:
+                    cases = _one_exception(cases)
+                replacement = "[" + "; ".join(t + _when(when, len(cases)) for t, when in cases) + "]"
             text, condition = text.replace(plain, replacement), condition.replace(plain, replacement)
         condition = self._name_sources(m, condition)
         for path in sorted(set(_long_paths(f"{text} {condition}")), key=len, reverse=True):
@@ -436,7 +442,7 @@ class RowBuilder:
             for number, (label, content) in enumerate(groups):
                 for path in paths:
                     items = content.get(path, [])
-                    if number and not items:
+                    if number and not items and not _in_every_record(layout, path):
                         continue  # a field no occurrence fills is listed once
                     rows.append(self._row(target, path, label, items, declared.get(path), disabled, layout))
         return rows
@@ -472,8 +478,11 @@ class RowBuilder:
         union = set.union(*sets) if sets else set()
         if len(by_condition) < 2 or "" in by_condition or len(common) < 0.7 * len(union) or len(union) < 2:
             return [("", content)]
-        total = len(by_condition)
-        return [(f"{n} of {total}", group) for n, group in enumerate(by_condition.values(), 1)]
+        groups = list(by_condition.values())
+        labels = _telling_values(list(content), groups) or [
+            f"{n} of {len(groups)}" for n in range(1, len(groups) + 1)
+        ]
+        return list(zip(labels, groups, strict=True))
 
     def _layout(self, target: str, paths: set[str], services: list[str]) -> FlatFileSchema | None:
         """The flat file schema of a target: by document type name (``X`` + ``DT``), else by fields."""
@@ -544,6 +553,7 @@ class RowBuilder:
             evidence=[self.evidence.add(item)],
             notes=notes,
             settled=True,
+            from_schema=True,
         )
 
     def _declared_fields(
@@ -628,6 +638,11 @@ class RowBuilder:
                     evidence=[self.evidence.add(e) for e in joined.evidence],
                     notes=joined.notes,
                     via=joined.via,
+                    used=[
+                        field_info(p, self.schemas)
+                        for p in _named_fields(f"{text} {condition}")
+                        if p not in {_brief(s) for s in joined.sources}
+                    ],
                     settled=joined.clean
                     and not condition
                     and kind in (MappingType.DIRECT, MappingType.CONSTANT),
@@ -677,6 +692,31 @@ class RowBuilder:
         )
 
 
+def _telling_values(paths: list[str], groups: list[dict[str, list[tuple[str, FieldMapping]]]]) -> list[str]:
+    """The fixed values of the first field that is a different constant in every build of a record."""
+    for path in paths:
+        values = []
+        for group in groups:
+            written = {m.constant_value for _, m in group.get(path, [])}
+            value = written.pop() if len(written) == 1 else None
+            if not value or not value.strip() or len(value) > _MAX_LABEL:
+                break
+            values.append(value.strip())
+        if len(values) == len(groups) == len(set(values)):
+            return values
+    return []
+
+
+def _in_every_record(layout: FlatFileSchema | None, path: str) -> bool:
+    """The schema writes it into each record: a fixed value or the record identifier."""
+    record_path, _, name = path.rpartition("/")
+    record = layout.record(record_path) if layout else None
+    place = next((f for f in record.fields if f.name.strip() == name), None) if record else None
+    if layout is None or place is None:
+        return False
+    return place.fixed_value is not None or layout.is_identifier(place)
+
+
 def _add_layout(info: FieldInfo, record: FlatRecord, place: FlatField) -> None:
     if place.position is not None:
         info.description = f"Position {place.position}"
@@ -688,12 +728,44 @@ def _add_layout(info: FieldInfo, record: FlatRecord, place: FlatField) -> None:
     info.mandatory = info.mandatory or ("Y" if place.mandatory else "N")
 
 
+def _one_exception(parts: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """One value under one condition and the same other value on every other path: "otherwise".
+
+    Only when the conditions cover every path, so "otherwise" claims nothing the flow does not do.
+    """
+    texts = [text for text, _ in parts]
+    single = [n for n, text in enumerate(texts) if texts.count(text) == 1]
+    if len(parts) < 3 or len(set(texts)) != 2 or len(single) != 1:
+        return parts
+    if not _covers([when.split(" AND ") if when else [] for _, when in parts]):
+        return parts
+    odd = parts[single[0]]
+    other = next(text for text in texts if text != odd[0])
+    return [odd, (other, _OTHERWISE)]
+
+
+def _covers(paths: list[list[str]]) -> bool:
+    """Whether the branch conditions leave no way through without a value."""
+    if any(not path for path in paths):
+        return True
+    if not paths:
+        return False
+    heads = {path[0] for path in paths}
+    for head in heads:
+        if not head.startswith(f"{_OTHERWISE} ("):
+            continue
+        cases = head[len(_OTHERWISE) + 2 : -1].split(", ")
+        if heads == {head, *cases}:
+            return all(_covers([p[1:] for p in paths if p[0] == h]) for h in heads)
+    return False
+
+
 def _when(condition: str, alternatives: int) -> str:
     if not condition:
         return ""
     if alternatives > 1 and condition.startswith(_OTHERWISE) and " AND " not in condition:
         return " otherwise"
-    return f" when {condition}"
+    return " otherwise" if condition == _OTHERWISE else f" when {condition}"
 
 
 def _merge_same(candidates: list[Candidate]) -> list[Candidate]:
@@ -702,12 +774,32 @@ def _merge_same(candidates: list[Candidate]) -> list[Candidate]:
         # The same rule written again under a condition adds nothing.
         for c in candidates:
             c.condition = ""
+    candidates = _without_opposites(candidates)
     found: dict[tuple[str, str], Candidate] = {}
     for c in candidates:
         first = found.setdefault((c.logic, c.condition), c)
         if first is not c:
             first.evidence = list(dict.fromkeys([*first.evidence, *c.evidence]))
     return list(found.values())
+
+
+def _without_opposites(candidates: list[Candidate]) -> list[Candidate]:
+    """The same value when "x is null" and when "x is not null" does not depend on x."""
+    merged: list[Candidate] = []
+    for c in candidates:
+        for other in merged:
+            a, b = c.condition.split(" AND "), other.condition.split(" AND ")
+            differ = set(a) ^ set(b)
+            if c.logic != other.logic or len(differ) != 2:
+                continue
+            short, long = sorted(differ, key=len)
+            if short.endswith(" is null") and long == f"{short.removesuffix(' null')} not null":
+                other.condition = " AND ".join(p for p in b if p not in differ)
+                other.evidence = list(dict.fromkeys([*other.evidence, *c.evidence]))
+                break
+        else:
+            merged.append(c)
+    return merged
 
 
 def plain_path_text(text: str) -> str:
@@ -726,6 +818,12 @@ def _idoc_paths(text: str | None) -> list[str]:
         if len(parts) > 1 and is_segment_name(parts[-2]) and path not in found:
             found.append(path)
     return found
+
+
+def _named_fields(text: str) -> list[str]:
+    """``SEGMENT/FIELD`` references in a rule or condition."""
+    found = re.findall(r"(?<![\w@*./])([\w@*]+)/([\w@*]+)(?![\w/])", text)
+    return list(dict.fromkeys(f"{s}/{f}" for s, f in found if is_segment_name(s)))
 
 
 def _brief(path: str) -> str:

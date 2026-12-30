@@ -105,7 +105,9 @@ instead of `--integration 1` to see the integrations; leave out `--no-llm` to us
 
 ## Adapting to another project
 
-`MAPPING_RULES_PATH` points to a JSON file with project conventions; start from
+The service names of your installation (translation and setting services) are in
+[config/mapping_rules.json](../config/mapping_rules.json); edit that file for another project.
+`MAPPING_RULES_PATH` replaces all rules, the built-in ones included, with another JSON file; start from
 [mapping_rules.example.json](mapping_rules.example.json):
 
 - `translation_services`: service, object-name, value and output parameters. A call counts as a translation only if the object name is a constant.

@@ -15,6 +15,9 @@ from pydantic import Field, StrictStr
 
 from app.models.base import DomainModel
 
+# Client service names live in this file, not in the code.
+PROJECT_RULES = Path(__file__).resolve().parents[2] / "config" / "mapping_rules.json"
+
 
 class TranslationServiceRule(DomainModel):
     service: StrictStr = Field(description="Fully qualified service, e.g. 'pkg:getXrefObjectDataValue'.")
@@ -90,24 +93,22 @@ class MappingRules(DomainModel):
 
 
 def default_mapping_rules() -> MappingRules:
+    """The webMethods built-ins, plus the services of this installation from ``PROJECT_RULES``."""
+    rules = _built_in_rules()
+    if not PROJECT_RULES.is_file():
+        return rules
+    project = MappingRules.model_validate_json(PROJECT_RULES.read_text(encoding="utf-8"))
+    return rules.model_copy(
+        update={
+            "translation_services": project.translation_services,
+            "setting_services": project.setting_services,
+            "setting_values": project.setting_values,
+        }
+    )
+
+
+def _built_in_rules() -> MappingRules:
     return MappingRules(
-        setting_services=[
-            SettingServiceRule(
-                service="SG001_TMF_Client.pub:getSetting",
-                key_param="key",
-                output_param="value",
-                label="TMF value",
-            )
-        ],
-        translation_services=[
-            TranslationServiceRule(
-                service="MU007_USREGION_TranslationObjects_v1:getXrefObjectDataValue",
-                object_param="objectName",
-                value_param="In_Value",
-                output_param="Out_Value",
-                defined_in_package="MU007_USREGION_TranslationObjects_v1",
-            )
-        ],
         lookup_services=[
             LookupServiceRule(
                 service="pub.string:lookupTable",

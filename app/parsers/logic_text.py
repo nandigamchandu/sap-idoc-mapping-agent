@@ -71,6 +71,47 @@ def describe(prov: Prov | None, rules: MappingRules, depth: int = 0) -> str:
     return "unknown"
 
 
+def describe_tested(prov: Prov, rules: MappingRules) -> str:
+    """A value a condition tests. For a service result, also name the data that went into it."""
+    text = describe(prov, rules, depth=1)
+    while isinstance(prov, Copied):
+        prov = prov.inner
+    if not isinstance(prov, CallOutput) or not text.startswith("output '"):
+        return text
+    inputs = []
+    data = False
+    for name, value in prov.call.inputs:
+        values = _values(value)
+        if values:
+            data = data or any(not v.startswith("'") for v in values)
+            inputs.append(f"{plain_path(name)} {' or '.join(values)}")
+    if not data:
+        return text  # fixed inputs only: the short form already names them
+    output = plain_path(prov.output.display)
+    return f"output '{output}' of service {prov.call.service} for {', '.join(inputs)}"
+
+
+def _values(prov: Prov | None) -> list[str]:
+    """The fields and fixed values a value can be, or nothing when it is something more involved."""
+    while isinstance(prov, Copied):
+        prov = prov.inner
+    if isinstance(prov, SourceRef):
+        return [plain_path(prov.path.short_display)]
+    if isinstance(prov, Constant):
+        return [f"'{prov.value}'"]
+    if not isinstance(prov, Choice):
+        return []
+    found: list[str] = []
+    for _, option in prov.options:
+        if option is None or isinstance(option, Unset):
+            continue
+        values = _values(option)
+        if not values:
+            return []
+        found += values
+    return list(dict.fromkeys(found))
+
+
 def _opposite(first: str, second: str) -> bool:
     """``x is null`` and ``x is not null``, in either order."""
     shorter, longer = sorted((first, second), key=len)
@@ -106,10 +147,9 @@ def _call(prov: CallOutput, rules: MappingRules, depth: int) -> str:
         if index is None:
             return f"list of the pieces of {text}, split at {delim}"
         if index == 0:
-            return f"text of {text} before the first {delim} (the whole value when it has no {delim})"
+            return f"{text} before the first {delim}"
         if index == 1:
-            rest = f"up to the next {delim} if any (empty when it has no {delim})"
-            return f"text of {text} after the first {delim}, {rest}"
+            return f"{text} after the first {delim}, up to the next one"
         return f"piece {index + 1} of {text}, split at {delim} (empty when it has fewer pieces)"
     if name == "pub.string:replace":
         return f"{arg('inString')} with {arg('searchString')} replaced by {arg('replaceString')}"
@@ -162,7 +202,7 @@ def _table(call: Call, param: str) -> str:
     for row in rows:
         if isinstance(row, list) and len(row) >= 2:
             left, right = (_shorten(str(cell)) for cell in row[:2])
-            pairs.append(f"any other value stays {right}" if left == right else f"{left} gives {right}")
+            pairs.append("any other value stays unchanged" if left == right else f"{left} gives {right}")
     if not pairs:
         return "entries not readable"
     more = f", and {len(pairs) - _MAX_TABLE_ROWS} more" if len(pairs) > _MAX_TABLE_ROWS else ""

@@ -47,9 +47,9 @@ class ExpectedField:
 
 
 def norm(name: str) -> str:
-    """Compare names without case, punctuation or an occurrence suffix: 'SKUA (2 of 3)' -> 'SKUA',
-    'record-id' and 'RECORD_ID' -> 'RECORDID'."""
-    return re.sub(r"[^A-Z0-9]", "", re.sub(r"\s*\(\d+ of \d+\)\s*$", "", name).upper())
+    """Compare names without case, punctuation or an occurrence suffix:
+    'SKUA (2 of 3)' and 'SKUA (CODE)' -> 'SKUA', 'record-id' and 'RECORD_ID' -> 'RECORDID'."""
+    return re.sub(r"[^A-Z0-9]", "", re.sub(r"\s+\([^()]*\)\s*$", "", name).upper())
 
 
 def _text(value: Any) -> str:

@@ -72,6 +72,7 @@ WORKDIR /app
 # Application code and the read-only Excel template; owned by root, so the app cannot change them.
 COPY app/ ./app/
 COPY templates/ ./templates/
+COPY config/ ./config/
 
 ENV PATH="/opt/venv/bin:${PATH}" \
     PYTHONDONTWRITEBYTECODE=1 \

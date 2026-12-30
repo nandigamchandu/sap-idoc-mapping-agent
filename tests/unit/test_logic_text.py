@@ -15,8 +15,8 @@ from app.parsers.mapping_rules import MappingRules
 @pytest.mark.parametrize(
     ("index", "expected"),
     [
-        (0, "text of 'A' before the first '-' (the whole value when it has no '-')"),
-        (1, "text of 'A' after the first '-', up to the next '-' if any (empty when it has no '-')"),
+        (0, "'A' before the first '-'"),
+        (1, "'A' after the first '-', up to the next one"),
         (2, "piece 3 of 'A', split at '-' (empty when it has fewer pieces)"),
     ],
 )

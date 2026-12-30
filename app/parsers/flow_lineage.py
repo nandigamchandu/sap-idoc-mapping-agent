@@ -301,6 +301,8 @@ class FlowTracer:
         self.result = TraceResult(service=service.namespace)
         self._seq = itertools.count()
         self._conditions: list[str] = []
+        self._reasons: list[str | None] = []  # short form of each open condition
+        self._flags: dict[Key, list[str | None]] = {}  # variable -> why it was set
         self._context: list[str] = []
         self._first_origin: dict[str, _InvokeEvent] = {}
         # (target key, conditions) -> ids of values already emitted; avoids re-documenting list
@@ -476,7 +478,11 @@ class FlowTracer:
                 written.append((target, ref))
             elif isinstance(op, MapSet):
                 target = parse_path(op.field)
-                self.write(state, target, self._set_value(op, snapshot, ref), ref)
+                value = self._set_value(op, snapshot, ref)
+                if len(target.segments) == 1 and isinstance(value, Constant):
+                    reason = self._reasons[-1] if self._reasons else None
+                    self._flags.setdefault(target.key, []).append(reason)
+                self.write(state, target, value, ref)
                 written.append((target, ref))
             elif isinstance(op, MapDelete):
                 state.delete(parse_path(op.field).key, next(self._seq))
@@ -569,27 +575,45 @@ class FlowTracer:
         children = [c for c in step.children if not c.disabled]
         self.result.skipped_disabled += len(step.children) - len(children)
         switch = parse_path(step.switch) if step.switch else None
-        switch_desc = self._describe_switch(state, switch) if switch else None
         labels = [c.label for c in children if c.label is not None and c.label not in ("$default", "$null")]
         has_null = any(c.label == "$null" for c in children)
+        switch_desc = self._describe_switch(state, switch, flag=has_null) if switch else None
+        # A "$default" after "x is blank" tests means just "x has a value".
+        filled = _filled_variable(labels) if step.label_expressions else None
 
         outcomes: list[tuple[str, _State]] = []
         for child in children:
             condition = self._branch_condition(step, child.label, switch_desc, labels, has_null)
+            if filled and child.label == "$default":
+                condition = f"%{filled}% is not blank"
+                reason: str | None = f"{parse_path(filled).short_display} has a value"
+            elif child.label in (None, "$default", "$null"):
+                reason = None
+            elif step.label_expressions or switch is None:
+                reason = _shorten_refs(child.label).replace("%", "")
+            else:
+                reason = f"{switch.short_display} = {child.label!r}"
             if step.label_expressions:
                 condition = self._explain_references(state, condition)
             branch_state = state.copy()
             self._conditions.append(condition)
+            self._reasons.append(reason)
             self._step(child, branch_state)
+            self._reasons.pop()
             self._conditions.pop()
             outcomes.append((condition, branch_state))
         if not any(c.label == "$default" for c in children):
             outcomes.append(("no branch label matched", state.copy()))
         self._merge(state, outcomes)
 
-    def _describe_switch(self, state: _State, switch: PipelinePath) -> str:
-        from app.parsers.logic_text import describe  # imports this module
+    def _describe_switch(self, state: _State, switch: PipelinePath, *, flag: bool = False) -> str:
+        from app.parsers.logic_text import describe, describe_tested  # imports this module
 
+        reasons = self._flags.get(switch.key, []) if flag else []
+        if reasons and None not in reasons:
+            when = " or ".join(dict.fromkeys(r for r in reasons if r))
+            if len(when) <= _MAX_ORIGIN_TEXT:
+                return f"{switch.short_display} (set when {when})"
         value = self.read(state, switch)
         origin = _single_source(value)
         if origin is not None and origin.short_display != switch.short_display:
@@ -597,19 +621,21 @@ class FlowTracer:
         while isinstance(value, Copied):
             value = value.inner
         if isinstance(value, CallOutput):
-            text = describe(value, default_mapping_rules(), depth=1)
+            text = describe_tested(value, default_mapping_rules())
+            if len(text) > _MAX_ORIGIN_TEXT:
+                text = describe(value, default_mapping_rules(), depth=1)
             if len(text) <= _MAX_ORIGIN_TEXT:
                 return f"{switch.short_display} (= {text})"
         return switch.short_display
 
     def _explain_references(self, state: _State, expression: str) -> str:
         """Name the source field behind each temporary variable: ``%x%`` -> ``%x% (from A/B)``."""
-        from app.parsers.logic_text import describe  # imports this module
+        from app.parsers.logic_text import describe, describe_tested  # imports this module
 
         for ref in template_references(expression):
             path = parse_path(ref)
             value = self.read(state, path)
-            origin = _single_source(value)
+            origin = _single_source(value) or _only_source(value)
             choice = _alternatives(value)
             if choice and len(choice) <= _MAX_ORIGIN_TEXT:
                 expression = expression.replace(f"%{ref}%", f"%{ref}% (= {choice})", 1)
@@ -617,9 +643,14 @@ class FlowTracer:
                 if origin.key != path.key and origin.short_display != ref:
                     expression = expression.replace(f"%{ref}%", f"%{ref}% (from {origin.short_display})", 1)
             elif not isinstance(value, Unset | Unresolved):
-                text = describe(value, MappingRules(), depth=1)
+                text = describe_tested(value, MappingRules())
+                if len(text) > _MAX_ORIGIN_TEXT:
+                    text = describe(value, MappingRules(), depth=1)
                 if len(text) <= _MAX_ORIGIN_TEXT:
-                    expression = expression.replace(f"%{ref}%", f"%{ref}% (= {text})", 1)
+                    # "x (= 'US' followed by x)" reads in circles: say what x holds instead.
+                    circular = re.search(rf"(?<![\w/'\"]){re.escape(ref)}(?![\w/'\"])", text)
+                    shown = text if circular else f"%{ref}% (= {text})"
+                    expression = expression.replace(f"%{ref}%", shown, 1)
         return expression
 
     @staticmethod
@@ -765,6 +796,38 @@ def _single_source(prov: Prov) -> PipelinePath | None:
     while isinstance(prov, Copied):
         prov = prov.inner
     return prov.path if isinstance(prov, SourceRef) else None
+
+
+_BLANK_TEST = re.compile(r"%([^%]+)%\s*==\s*(?:/\^\\s\*\$/|\$null)")
+
+
+def _filled_variable(labels: Sequence[str]) -> str | None:
+    """``x`` when every label only tests whether the one variable ``x`` is blank or null."""
+    names = set()
+    for label in labels:
+        for part in label.split("||"):
+            found = _BLANK_TEST.fullmatch(part.strip())
+            if not found:
+                return None
+            names.add(found.group(1))
+    return names.pop() if len(names) == 1 else None
+
+
+def _only_source(prov: Prov) -> PipelinePath | None:
+    """The source field of a variable that holds that field on some paths and nothing on the rest."""
+    found: dict[Key, PipelinePath] = {}
+
+    def walk(value: Prov | None) -> bool:
+        while isinstance(value, Copied):
+            value = value.inner
+        if isinstance(value, Choice):
+            return all(walk(option) for _, option in value.options)
+        if isinstance(value, SourceRef):
+            found[value.path.key] = value.path
+            return True
+        return value is None or isinstance(value, Unset) or (isinstance(value, Constant) and not value.value)
+
+    return next(iter(found.values())) if walk(prov) and len(found) == 1 else None
 
 
 def _alternatives(prov: Prov) -> str | None:
