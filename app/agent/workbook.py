@@ -31,6 +31,10 @@ _LOGIC_COLUMN, _LOGIC_HEADING = 8, "Transformation Logic"
 ENVELOPE = "Header and Trailer"
 _REVIEW = PatternFill(fill_type="solid", fgColor="FFFFEB9C")
 _OBJECT = re.compile(r"translated with object '([^']+)'")
+# "A/B (from A/B)" -> "A/B"; "tmp (from A/B)" -> "A/B"; "tmp (= output 'o' of service s)" -> "output ..."
+_SAME_ORIGIN = re.compile(r"(?<![\w/@*])([\w@*./]+) \(from \1\)")
+_VARIABLE_ORIGIN = re.compile(r"(?<![\w/@*.])([\w@*]+) \(from ([^()]+)\)")
+_VARIABLE_OUTPUT = re.compile(r"(?<![\w/@*.])[\w@*]+ \(= (output '[^']*' of service [^()]*)\)")
 
 
 class TemplateError(AppError):
@@ -52,6 +56,12 @@ def readable(text: str) -> str:
     text = re.sub(r"\s*\|\|\s*", " or ", text)
     text = re.sub(r"\s*(?:&&| AND )\s*", " and ", text)
     text = re.sub(r"\s*(?:==|L_EQUALS)\s*", " = ", text)
+    text = _SAME_ORIGIN.sub(r"\1", text)
+    for name, origin in dict(_VARIABLE_ORIGIN.findall(text)).items():
+        # Every use of the variable gets the same name, so one field never reads as two.
+        use = rf"(?<![\w/@*.'\"]){re.escape(name)}(?: \(from {re.escape(origin)}\))?(?![\w/'\"])"
+        text = re.sub(use, lambda _, shown=origin: shown, text)  # type: ignore[misc]
+    text = _VARIABLE_OUTPUT.sub(r"\1", text)
     return text.replace("no branch label matched", "otherwise").strip()
 
 
@@ -73,8 +83,25 @@ def rule_text(c: Candidate) -> str:
     return f"{rule}, otherwise" if condition == "otherwise" else f"{rule}, only when {condition}"
 
 
+def _with_fallback(candidates: list[Candidate]) -> str | None:
+    """One sentence for "convert the value; if that gives nothing, pass it on unchanged"."""
+    if len(candidates) != 2:
+        return None
+    for plain, converted in (candidates, candidates[::-1]):
+        empty = plain.condition
+        if (
+            empty.endswith(" is null")
+            and converted.condition == f"{empty.removesuffix(' null')} not null"
+            and f"(= {converted.logic})" in empty
+            and " " not in plain.logic
+        ):
+            rule = readable(converted.logic)
+            return f"{rule[:1].upper()}{rule[1:]}; {plain.logic} unchanged when that gives no value"
+    return None
+
+
 def logic_cell(row: Row, decision: SavedDecision | None) -> str:
-    rules = "\n".join(rule_text(c) for c in row.candidates)
+    rules = _with_fallback(row.candidates) or "\n".join(rule_text(c) for c in row.candidates)
     if decision is None:
         return f"{rules}\nNot decided".strip()
     if decision.outcome is Outcome.CORRECT:
@@ -236,10 +263,21 @@ def _write_review(
                 readable(d.reason) if d else "",
                 readable("\n".join(dict.fromkeys(notes))),
                 "\n".join(files),
+                "\n".join(dict.fromkeys(v for c in row.candidates for v in c.via)),
             ]
         )
-    headings = ["Row", "Target field", "Occurrence", "Decision", "Decided by", "Reason", "Notes", "Evidence"]
-    _table(ws, headings, body, [7, 38, 11, 20, 18, 50, 60, 90])
+    headings = [
+        "Row",
+        "Target field",
+        "Occurrence",
+        "Decision",
+        "Decided by",
+        "Reason",
+        "Notes",
+        "Evidence",
+        "Middleware field",
+    ]
+    _table(ws, headings, body, [7, 38, 11, 20, 18, 50, 60, 90, 70])
     for cells in ws.iter_rows(min_row=2, min_col=4, max_col=4):
         if cells[0].value in ("needs review", "missing dependency", "not decided"):
             cells[0].fill = _REVIEW

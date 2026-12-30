@@ -40,6 +40,27 @@ _SERVICE_NAME = re.compile(r"\b[A-Za-z_][\w.]*:[A-Za-z_]\w*")
 _OTHERWISE = "none of the preceding conditions hold"
 _MAX_HOPS = 4
 _MAX_ALTERNATIVES = 6
+_ASSEMBLED = "record built field by field"
+_EXISTS = re.compile(r"^([\w@*./:-]+)(?: \(from [\w@*./:-]+\))? is not null$")
+
+
+def _without_parent_checks(condition: str, paths: list[str]) -> str:
+    """Drop "segment is not null" for a segment that holds the field itself: it is not a rule."""
+    kept = []
+    for part in condition.split(" AND "):
+        found = _EXISTS.match(part)
+        if not found or not any(f"/{found.group(1)}/" in f"/{p}" for p in paths):
+            kept.append(part)
+    return " AND ".join(kept)
+
+
+def _copy_kind(m: FieldMapping, text: str, sources: list[str], condition: str) -> MappingType:
+    """A value that arrives unchanged is a copy, however many temporary records it passed."""
+    if m.mapping_type is not MappingType.TRANSFORMATION or len(sources) != 1:
+        return m.mapping_type
+    if text not in (sources[0], _brief(sources[0])):
+        return m.mapping_type
+    return MappingType.CONDITIONAL if condition else MappingType.DIRECT
 
 
 @dataclass
@@ -64,6 +85,7 @@ class Candidate:
     evidence: list[str]
     notes: list[str]
     settled: bool
+    via: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -183,6 +205,7 @@ class _Joined:
     evidence: list[Evidence]
     notes: list[str]
     clean: bool
+    via: list[str] = field(default_factory=list)  # middleware fields the value passes through
 
 
 class RowBuilder:
@@ -271,6 +294,7 @@ class RowBuilder:
         evidence = list(m.evidence)
         notes = list(m.notes)
         clean = m.confidence >= 1.0
+        via: list[str] = []
         for source in sorted((m.source_field or "").split("; "), key=len, reverse=True):
             if not source:
                 continue
@@ -283,6 +307,7 @@ class RowBuilder:
                     clean = False
                 text, condition = text.replace(plain, _brief(plain)), condition.replace(plain, _brief(plain))
                 continue
+            via.append(plain)
             parts = []
             for writer_service, w in writers[:_MAX_ALTERNATIVES]:
                 joined, when = self._join(writer_service, w, hops + 1)
@@ -325,7 +350,7 @@ class RowBuilder:
                     shown = _brief(direct.pop())
                     break
             text, condition = text.replace(path, shown), condition.replace(path, shown)
-        return _Joined(text, sources, evidence, list(dict.fromkeys(notes)), clean), condition
+        return _Joined(text, sources, evidence, list(dict.fromkeys(notes)), clean, via), condition
 
     def _name_sources(self, m: FieldMapping, condition: str) -> str:
         """Replace intermediate fields that only the condition reads by the source field behind them."""
@@ -394,9 +419,16 @@ class RowBuilder:
         layout = self._layout(target, set(written) | set(declared), services)
         rows: list[Row] = []
         records: dict[str, list[str]] = {}
-        for path in [*declared, *(p for p in written if p not in declared)]:
+        every = [*declared, *(p for p in written if p not in declared)]
+        parents = {p.rpartition("/")[0] for p in every}
+        for path in every:
+            # A record whose fields have their own rows says nothing when it is only assembled.
+            if path in parents and all(m.logic == _ASSEMBLED for _, m in written.get(path, [])):
+                continue
             records.setdefault(path.rpartition("/")[0], []).append(path)
         for record_path, paths in records.items():
+            if not any(p in declared for p in paths):
+                paths = self._defined_order(record_path, paths)
             identifier = self._implicit_identifier(target, record_path, paths, written, layout)
             if identifier:
                 rows.append(identifier)
@@ -408,6 +440,23 @@ class RowBuilder:
                         continue  # a field no occurrence fills is listed once
                     rows.append(self._row(target, path, label, items, declared.get(path), disabled, layout))
         return rows
+
+    def _defined_order(self, record_path: str, paths: list[str]) -> list[str]:
+        """Order a record's fields as the uploaded definition that matches it best lists them."""
+        record = record_path.rpartition("/")[2]
+        names = {p.rpartition("/")[2] for p in paths}
+        if not record or len(names) < 2:
+            return paths
+        best: list[str] = []
+        score = 0.8 * len(names)
+        for _, document in sorted(self.project.documents.items()):
+            for item in iter_fields(document.fields):
+                if item.name == record and item.children:
+                    order = [child.name for child in item.children]
+                    if len(names & set(order)) > score:
+                        best, score = order, len(names & set(order))
+        place = {name: n for n, name in enumerate(best)}
+        return sorted(paths, key=lambda p: place.get(p.rpartition("/")[2], len(place)))
 
     @staticmethod
     def _occurrences(
@@ -558,6 +607,8 @@ class RowBuilder:
         for service, m in items:
             joined, condition = self._join(service, m)
             text = joined.text
+            condition = _without_parent_checks(condition, [*joined.sources, plain_path(m.target_field)])
+            kind = _copy_kind(m, text, joined.sources, condition)
             services = {
                 s
                 for s in _SERVICE_NAME.findall(f"{m.expression or ''} {joined.text} {' '.join(joined.notes)}")
@@ -572,13 +623,14 @@ class RowBuilder:
                     logic=text,
                     condition=condition,
                     sources=[field_info(s, self.schemas) for s in joined.sources],
-                    kind=m.mapping_type,
+                    kind=kind,
                     constant=m.constant_value,
                     evidence=[self.evidence.add(e) for e in joined.evidence],
                     notes=joined.notes,
+                    via=joined.via,
                     settled=joined.clean
                     and not condition
-                    and m.mapping_type in (MappingType.DIRECT, MappingType.CONSTANT),
+                    and kind in (MappingType.DIRECT, MappingType.CONSTANT),
                 )
             )
         merged = _merge_same(candidates)

@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -591,7 +592,7 @@ class FlowTracer:
 
         value = self.read(state, switch)
         origin = _single_source(value)
-        if origin is not None and origin.key != switch.key:
+        if origin is not None and origin.short_display != switch.short_display:
             return f"{switch.short_display} (from {origin.short_display})"
         while isinstance(value, Copied):
             value = value.inner
@@ -609,7 +610,10 @@ class FlowTracer:
             path = parse_path(ref)
             value = self.read(state, path)
             origin = _single_source(value)
-            if origin is not None:
+            choice = _alternatives(value)
+            if choice and len(choice) <= _MAX_ORIGIN_TEXT:
+                expression = expression.replace(f"%{ref}%", f"%{ref}% (= {choice})", 1)
+            elif origin is not None:
                 if origin.key != path.key and origin.short_display != ref:
                     expression = expression.replace(f"%{ref}%", f"%{ref}% (from {origin.short_display})", 1)
             elif not isinstance(value, Unset | Unresolved):
@@ -761,6 +765,37 @@ def _single_source(prov: Prov) -> PipelinePath | None:
     while isinstance(prov, Copied):
         prov = prov.inner
     return prov.path if isinstance(prov, SourceRef) else None
+
+
+def _alternatives(prov: Prov) -> str | None:
+    """``'X' when f = "1", otherwise g`` for a variable a branch fills with a fixed code or a field."""
+    from app.parsers.logic_text import describe  # imports this module
+
+    while isinstance(prov, Copied):
+        prov = prov.inner
+    if not isinstance(prov, Choice) or not 2 <= len(prov.options) <= 3:
+        return None
+    options = [(condition, option) for condition, option in prov.options if option is not None]
+    plain = [_as_plain(option) for _, option in options]
+    if len(options) != len(prov.options) or not any(isinstance(p, Constant) for p in plain):
+        return None
+    if not all(isinstance(p, Constant | SourceRef) for p in plain):
+        return None
+    parts = []
+    for condition, option in options:
+        value = describe(option, MappingRules(), depth=1)
+        if condition.startswith("none of the preceding conditions"):
+            parts.append(f"otherwise {value}")
+        else:
+            short = re.sub(r"%(?:[^%]*/)?([^%/]+)%", r"\1", condition)
+            parts.append(f"{value} when {short}")
+    return ", ".join(parts)
+
+
+def _as_plain(prov: Prov) -> Prov:
+    while isinstance(prov, Copied):
+        prov = prov.inner
+    return prov
 
 
 def trace_flow(
