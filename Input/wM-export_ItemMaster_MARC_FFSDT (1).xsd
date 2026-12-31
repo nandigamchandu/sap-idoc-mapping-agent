@@ -1,0 +1,295 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+  <xsd:element name="SKU">
+    <xsd:complexType>
+      <xsd:sequence>
+        <xsd:element name="ACTION" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="RECORD_DATE" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="RECORD_TIME" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="BLIND_COUNT_FLG" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="COMP_CODE" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="CROSSDOCK_FLG" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="DEF_PKG_NO" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="DEF_PROD_STAT" nillable="true" type="xsd:string"/>
+        <xsd:element name="DEF_UOM" nillable="true" type="xsd:string"/>
+        <xsd:element name="LOT_CNTRL_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="MFG_DATE_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="PARTIAL_SHIP_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="PO_OVERAGE" nillable="true" type="xsd:string"/>
+        <xsd:element name="SERIAL_NO_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="SKU" nillable="true" type="xsd:string"/>
+        <xsd:element name="SKU_KEY1" nillable="true" type="xsd:string"/>
+        <xsd:element name="SKU_KEY2" nillable="true" type="xsd:string"/>
+        <xsd:element name="SKU_KEY3" nillable="true" type="xsd:string"/>
+        <xsd:element name="ABC_CODE" nillable="true" type="xsd:string"/>
+        <xsd:element name="ACTIVE_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="AGING_POLICY" nillable="true" type="xsd:string"/>
+        <xsd:element name="BO_MSG_CODE" nillable="true" type="xsd:string"/>
+        <xsd:element name="BUYER_ID" nillable="true" type="xsd:string"/>
+        <xsd:element name="CNTRL_SUBST_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="CONSUMM_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="CYCLE_CNT_PERIOD" nillable="true" type="xsd:string"/>
+        <xsd:element name="FIELD_PICK_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="HAZ_MAT_CLASS" nillable="true" type="xsd:string"/>
+        <xsd:element name="ITEM_ROUNDING_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="KIT_REQ_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="MAINFRAME_INV_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="MAX_CRIT_TEMP" nillable="true" type="xsd:string"/>
+        <xsd:element name="MAX_NO_SHIP_DAYS" nillable="true" type="xsd:string"/>
+        <xsd:element name="MIN_CRIT_TEMP" nillable="true" type="xsd:string"/>
+        <xsd:element name="MIN_RMNTHS_BEFORE_EXPR" nillable="true" type="xsd:string"/>
+        <xsd:element name="MIN_SMNTHS_BEFORE_EXPR" nillable="true" type="xsd:string"/>
+        <xsd:element name="NATL_MOTOR_FRT_CODE" nillable="true" type="xsd:string"/>
+        <xsd:element name="NOTE1" nillable="true" type="xsd:string"/>
+        <xsd:element name="NOTE2" nillable="true" type="xsd:string"/>
+        <xsd:element name="PKG_VARI_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="PROD_CAT" nillable="true" type="xsd:string"/>
+        <xsd:element name="PROD_FAM" nillable="true" type="xsd:string"/>
+        <xsd:element name="SEASON_END_DATE" nillable="true" type="xsd:string"/>
+        <xsd:element name="SEASON_MOVE_DATE" nillable="true" type="xsd:string"/>
+        <xsd:element name="SEASON_START_DATE" nillable="true" type="xsd:string"/>
+        <xsd:element name="SKU_DESC1_35" nillable="true" type="xsd:string"/>
+        <xsd:element name="SKU_DESC2_35" nillable="true" type="xsd:string"/>
+        <xsd:element name="SPEC_HANDL_CODE" nillable="true" type="xsd:string"/>
+        <xsd:element name="SPEC_SHIP_DAYS_CODE" nillable="true" type="xsd:string"/>
+        <xsd:element name="STANDARD_ITEM_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="WAREHOUSE_ORP" nillable="true" type="xsd:string"/>
+        <xsd:element name="ZONE_TYPE" nillable="true" type="xsd:string"/>
+        <xsd:element name="BLIND_SKU_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="BLIND_LOT_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="FRACTIONAL_UOM_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="PIK_BLIND_SKU_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="PIK_BLIND_LOT_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="PIK_BLIND_PKG_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="PIK_MSG_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="CATCH_WGHT_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="CYC_BLIND_COUNT_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="CYC_BLIND_LOT_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="CYC_BLIND_SKU_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="NESTED_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="NESTED_MAX" nillable="true" type="xsd:string"/>
+        <xsd:element name="NESTED_PERCENT" nillable="true" type="xsd:string"/>
+        <xsd:element name="STACK_CODE" nillable="true" type="xsd:string"/>
+        <xsd:element name="RETURN_STATUS" nillable="true" type="xsd:string"/>
+        <xsd:element name="WASTE_REASON" nillable="true" type="xsd:string"/>
+        <xsd:element name="RTC_CODE" nillable="true" type="xsd:string"/>
+        <xsd:element name="RCV_BLIND_MODE" nillable="true" type="xsd:string"/>
+        <xsd:element name="DEF_CONT_SIZE_ID" nillable="true" type="xsd:string"/>
+        <xsd:element name="CYC_BLIND_PKG_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="BLIND_PKG_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="SERIAL_PROC_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="SERIAL_SCAN_FLG" nillable="true" type="xsd:string"/>
+        <xsd:element name="FLAG_MODEL_NO" nillable="true" type="xsd:string"/>
+        <xsd:element name="CONT_CLASS" nillable="true" type="xsd:string"/>
+        <xsd:element name="NMFC_SUB_NO" nillable="true" type="xsd:string"/>
+        <xsd:element name="unDefData" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="segmentCount" nillable="true" type="xsd:string" minOccurs="0"/>
+      </xsd:sequence>
+      <xsd:attribute name="record-id" type="xsd:string" use="required"/>
+      <xsd:attribute name="segment-id" type="xsd:string" use="required"/>
+      <xsd:attribute name="area" type="xsd:string"/>
+      <xsd:attribute name="position" type="xsd:string"/>
+      <xsd:attribute name="record-count" type="xsd:string"/>
+    </xsd:complexType>
+  </xsd:element>
+  <xsd:element name="SKUA">
+    <xsd:complexType>
+      <xsd:sequence>
+        <xsd:element name="RECORD_ID" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="ACTION" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="RECORD_DATE" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="RECORD_TIME" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="COMP_CODE" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="SKU" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="SKU_KEY1" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="SKU_KEY2" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="SKU_KEY3" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="Attr_name" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="Attr_value" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="Attr_low" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="Attr_high" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="Attr_file_name" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="Attr_blob_load" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="unDefData" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="segmentCount" nillable="true" type="xsd:string" minOccurs="0"/>
+      </xsd:sequence>
+      <xsd:attribute name="record-id" type="xsd:string" use="required"/>
+      <xsd:attribute name="segment-id" type="xsd:string" use="required"/>
+      <xsd:attribute name="area" type="xsd:string"/>
+      <xsd:attribute name="position" type="xsd:string"/>
+      <xsd:attribute name="record-count" type="xsd:string"/>
+    </xsd:complexType>
+  </xsd:element>
+  <xsd:element name="SKUC">
+    <xsd:complexType>
+      <xsd:sequence>
+        <xsd:element name="RECORD_ID" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="ACTION" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="RECORD_DATE" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="RECORD_TIME" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="COMP_CODE" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="SKU" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="SKU_KEY1" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="SKU_KEY2" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="SKU_KEY3" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="SKU_CODE" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="TYPE_CODE" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="unDefData" nillable="true" type="xsd:string" minOccurs="0"/>
+        <xsd:element name="segmentCount" nillable="true" type="xsd:string" minOccurs="0"/>
+      </xsd:sequence>
+      <xsd:attribute name="record-id" type="xsd:string" use="required"/>
+      <xsd:attribute name="segment-id" type="xsd:string" use="required"/>
+      <xsd:attribute name="area" type="xsd:string"/>
+      <xsd:attribute name="position" type="xsd:string"/>
+      <xsd:attribute name="record-count" type="xsd:string"/>
+    </xsd:complexType>
+  </xsd:element>
+  <xsd:complexType name="itemMaster_MARC_FFSDT_1">
+    <xsd:sequence>
+      <xsd:element name="SKU" nillable="true" minOccurs="0" maxOccurs="unbounded">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="ACTION" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="RECORD_DATE" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="RECORD_TIME" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="BLIND_COUNT_FLG" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="COMP_CODE" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="CROSSDOCK_FLG" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="DEF_PKG_NO" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="DEF_PROD_STAT" nillable="true" type="xsd:string"/>
+            <xsd:element name="DEF_UOM" nillable="true" type="xsd:string"/>
+            <xsd:element name="LOT_CNTRL_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="MFG_DATE_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="PARTIAL_SHIP_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="PO_OVERAGE" nillable="true" type="xsd:string"/>
+            <xsd:element name="SERIAL_NO_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="SKU" nillable="true" type="xsd:string"/>
+            <xsd:element name="SKU_KEY1" nillable="true" type="xsd:string"/>
+            <xsd:element name="SKU_KEY2" nillable="true" type="xsd:string"/>
+            <xsd:element name="SKU_KEY3" nillable="true" type="xsd:string"/>
+            <xsd:element name="ABC_CODE" nillable="true" type="xsd:string"/>
+            <xsd:element name="ACTIVE_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="AGING_POLICY" nillable="true" type="xsd:string"/>
+            <xsd:element name="BO_MSG_CODE" nillable="true" type="xsd:string"/>
+            <xsd:element name="BUYER_ID" nillable="true" type="xsd:string"/>
+            <xsd:element name="CNTRL_SUBST_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="CONSUMM_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="CYCLE_CNT_PERIOD" nillable="true" type="xsd:string"/>
+            <xsd:element name="FIELD_PICK_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="HAZ_MAT_CLASS" nillable="true" type="xsd:string"/>
+            <xsd:element name="ITEM_ROUNDING_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="KIT_REQ_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="MAINFRAME_INV_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="MAX_CRIT_TEMP" nillable="true" type="xsd:string"/>
+            <xsd:element name="MAX_NO_SHIP_DAYS" nillable="true" type="xsd:string"/>
+            <xsd:element name="MIN_CRIT_TEMP" nillable="true" type="xsd:string"/>
+            <xsd:element name="MIN_RMNTHS_BEFORE_EXPR" nillable="true" type="xsd:string"/>
+            <xsd:element name="MIN_SMNTHS_BEFORE_EXPR" nillable="true" type="xsd:string"/>
+            <xsd:element name="NATL_MOTOR_FRT_CODE" nillable="true" type="xsd:string"/>
+            <xsd:element name="NOTE1" nillable="true" type="xsd:string"/>
+            <xsd:element name="NOTE2" nillable="true" type="xsd:string"/>
+            <xsd:element name="PKG_VARI_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="PROD_CAT" nillable="true" type="xsd:string"/>
+            <xsd:element name="PROD_FAM" nillable="true" type="xsd:string"/>
+            <xsd:element name="SEASON_END_DATE" nillable="true" type="xsd:string"/>
+            <xsd:element name="SEASON_MOVE_DATE" nillable="true" type="xsd:string"/>
+            <xsd:element name="SEASON_START_DATE" nillable="true" type="xsd:string"/>
+            <xsd:element name="SKU_DESC1_35" nillable="true" type="xsd:string"/>
+            <xsd:element name="SKU_DESC2_35" nillable="true" type="xsd:string"/>
+            <xsd:element name="SPEC_HANDL_CODE" nillable="true" type="xsd:string"/>
+            <xsd:element name="SPEC_SHIP_DAYS_CODE" nillable="true" type="xsd:string"/>
+            <xsd:element name="STANDARD_ITEM_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="WAREHOUSE_ORP" nillable="true" type="xsd:string"/>
+            <xsd:element name="ZONE_TYPE" nillable="true" type="xsd:string"/>
+            <xsd:element name="BLIND_SKU_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="BLIND_LOT_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="FRACTIONAL_UOM_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="PIK_BLIND_SKU_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="PIK_BLIND_LOT_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="PIK_BLIND_PKG_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="PIK_MSG_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="CATCH_WGHT_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="CYC_BLIND_COUNT_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="CYC_BLIND_LOT_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="CYC_BLIND_SKU_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="NESTED_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="NESTED_MAX" nillable="true" type="xsd:string"/>
+            <xsd:element name="NESTED_PERCENT" nillable="true" type="xsd:string"/>
+            <xsd:element name="STACK_CODE" nillable="true" type="xsd:string"/>
+            <xsd:element name="RETURN_STATUS" nillable="true" type="xsd:string"/>
+            <xsd:element name="WASTE_REASON" nillable="true" type="xsd:string"/>
+            <xsd:element name="RTC_CODE" nillable="true" type="xsd:string"/>
+            <xsd:element name="RCV_BLIND_MODE" nillable="true" type="xsd:string"/>
+            <xsd:element name="DEF_CONT_SIZE_ID" nillable="true" type="xsd:string"/>
+            <xsd:element name="CYC_BLIND_PKG_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="BLIND_PKG_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="SERIAL_PROC_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="SERIAL_SCAN_FLG" nillable="true" type="xsd:string"/>
+            <xsd:element name="FLAG_MODEL_NO" nillable="true" type="xsd:string"/>
+            <xsd:element name="CONT_CLASS" nillable="true" type="xsd:string"/>
+            <xsd:element name="NMFC_SUB_NO" nillable="true" type="xsd:string"/>
+            <xsd:element name="unDefData" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="segmentCount" nillable="true" type="xsd:string" minOccurs="0"/>
+          </xsd:sequence>
+          <xsd:attribute name="record-id" type="xsd:string" use="required"/>
+          <xsd:attribute name="segment-id" type="xsd:string" use="required"/>
+          <xsd:attribute name="area" type="xsd:string"/>
+          <xsd:attribute name="position" type="xsd:string"/>
+          <xsd:attribute name="record-count" type="xsd:string"/>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="SKUA" nillable="true" minOccurs="0" maxOccurs="unbounded">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="RECORD_ID" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="ACTION" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="RECORD_DATE" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="RECORD_TIME" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="COMP_CODE" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="SKU" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="SKU_KEY1" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="SKU_KEY2" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="SKU_KEY3" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="Attr_name" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="Attr_value" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="Attr_low" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="Attr_high" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="Attr_file_name" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="Attr_blob_load" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="unDefData" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="segmentCount" nillable="true" type="xsd:string" minOccurs="0"/>
+          </xsd:sequence>
+          <xsd:attribute name="record-id" type="xsd:string" use="required"/>
+          <xsd:attribute name="segment-id" type="xsd:string" use="required"/>
+          <xsd:attribute name="area" type="xsd:string"/>
+          <xsd:attribute name="position" type="xsd:string"/>
+          <xsd:attribute name="record-count" type="xsd:string"/>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="SKUC" nillable="true" minOccurs="0">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="RECORD_ID" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="ACTION" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="RECORD_DATE" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="RECORD_TIME" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="COMP_CODE" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="SKU" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="SKU_KEY1" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="SKU_KEY2" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="SKU_KEY3" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="SKU_CODE" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="TYPE_CODE" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="unDefData" nillable="true" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="segmentCount" nillable="true" type="xsd:string" minOccurs="0"/>
+          </xsd:sequence>
+          <xsd:attribute name="record-id" type="xsd:string" use="required"/>
+          <xsd:attribute name="segment-id" type="xsd:string" use="required"/>
+          <xsd:attribute name="area" type="xsd:string"/>
+          <xsd:attribute name="position" type="xsd:string"/>
+          <xsd:attribute name="record-count" type="xsd:string"/>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:sequence>
+  </xsd:complexType>
+</xsd:schema>
