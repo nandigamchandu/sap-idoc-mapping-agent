@@ -84,7 +84,8 @@ def describe_tested(prov: Prov, rules: MappingRules) -> str:
         values = _values(value)
         if values:
             data = data or any(not v.startswith("'") for v in values)
-            inputs.append(f"{plain_path(name)} {' or '.join(values)}")
+            shown = " or ".join(values)
+            inputs.append(plain_path(name) if shown == plain_path(name) else f"{plain_path(name)} {shown}")
     if not data:
         return text  # fixed inputs only: the short form already names them
     output = plain_path(prov.output.display)
@@ -182,7 +183,7 @@ def _call(prov: CallOutput, rules: MappingRules, depth: int) -> str:
 
     # Inputs are shown for the call itself, not for the calls that feed it.
     shown = call.inputs[:6] if depth == 0 else ()
-    inputs = ", ".join(f"{plain_path(n)} = {describe(p, rules, depth + 1)}" for n, p in shown)
+    inputs = ", ".join(_input(plain_path(n), describe(p, rules, depth + 1)) for n, p in shown)
     output = plain_path(prov.output.display)
     guess = " (output inferred)" if prov.inferred else ""
     if depth > 0:
@@ -191,6 +192,10 @@ def _call(prov: CallOutput, rules: MappingRules, depth: int) -> str:
         inputs = ", ".join(fixed)
         return f"output '{output}' of service {name}" + (f" for {inputs}" if inputs else "") + guess
     return f"output '{output}' of service {name}" + (f" with {inputs}" if inputs else "") + guess
+
+
+def _input(name: str, value: str) -> str:
+    return name if value in (name, "record built field by field") else f"{name} = {value}"
 
 
 def _table(call: Call, param: str) -> str:

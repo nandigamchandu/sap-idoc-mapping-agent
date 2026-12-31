@@ -669,6 +669,8 @@ class FlowTracer:
             if others:
                 return f"{switch} not in ({others})"
             return f"{switch} is not null" if has_null else f"{switch} (any value)"
+        if label is None:
+            return f"{switch} matches the branch that has no label"
         return f"{switch} = {label!r}"
 
     def _sequence(self, step: SequenceStep, state: _State) -> None:

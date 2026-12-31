@@ -21,7 +21,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 
 from app.agent.decisions import OPEN_OUTCOMES, Outcome, SavedDecision
 from app.agent.integrations import Integration
-from app.agent.rows import Candidate, EvidenceBook, FieldInfo, Row
+from app.agent.rows import Candidate, EvidenceBook, FieldInfo, Row, segment_path
 from app.core.exceptions import AppError
 from app.core.files import replace_file
 from app.models.mapping import MappingType
@@ -68,9 +68,17 @@ def find_mapping_sheet(sheets: list[Worksheet]) -> Worksheet:
     raise TemplateError("The template has no sheet with the expected mapping headings in rows 3 and 4")
 
 
+# webMethods loop syntax: "list[$iteration-1]/field" and "$iteration = '1'".
+_PREVIOUS_ENTRY = re.compile(r"([\w.:]+)\[\$iteration\s*-\s*1\](?:\[\])?/([\w@*]+(?:/[\w@*]+)*)")
+_FIRST_PASS = re.compile(r"\$iteration = '1'")
+
+
 def readable(text: str) -> str:
     """Flow condition syntax in plain words."""
     text = re.sub(r"%([^%]+)%", r"\1", text)
+    text = _PREVIOUS_ENTRY.sub(r"\2 of the previous \1 entry", text)
+    text = _FIRST_PASS.sub("this is the first pass of the loop", text)
+    text = text.replace("[]", "").replace(" (= no value)", "")
     text = re.sub(r"\s*\|\|\s*", " or ", text)
     text = re.sub(r"\s*(?:&&| AND )\s*", " and ", text)
     text = re.sub(r"\s*(?:==|L_EQUALS)\s*", " = ", text)
@@ -301,9 +309,10 @@ def _write_mapping(
         found = _sources(row, decision)
         if not (decision and decision.outcome in (Outcome.CORRECT, Outcome.NOT_MAPPED)):
             found = [*found, *_read_by_conditions(row, logic)]
-        record = row.target.record + (f" ({row.occurrence})" if row.occurrence else "")
+        record = segment_path(row.target) + (f" ({row.occurrence})" if row.occurrence else "")
         values = [
-            *("\n".join(getattr(s, a) for s in found) for a in _ATTRIBUTES),
+            "\n".join(segment_path(s) for s in found),
+            *("\n".join(getattr(s, a) for s in found) for a in _ATTRIBUTES[1:]),
             logic,
             record,
             *(getattr(row.target, a) for a in _ATTRIBUTES[1:]),
@@ -369,7 +378,7 @@ def _write_review(
         body.append(
             [
                 row.id,
-                f"{row.target.record}/{row.target.name}".strip("/"),
+                f"{segment_path(row.target)}/{row.target.name}".strip("/"),
                 row.occurrence,
                 d.outcome.value.replace("_", " ") if d else "not decided",
                 d.decided_by if d else "",

@@ -39,9 +39,11 @@ _PASSED_ON = (MappingType.DIRECT, MappingType.CONDITIONAL)
 _SERVICE_NAME = re.compile(r"\b[A-Za-z_][\w.]*:[A-Za-z_]\w*")
 _OTHERWISE = "none of the preceding conditions hold"
 _MAX_HOPS = 4
+_MAX_INLINE = 60  # a longer value of a variable goes to the notes
 _MAX_ALTERNATIVES = 6
 _MAX_LABEL = 40
 _ASSEMBLED = "record built field by field"
+_NOTHING = "no value"
 _EXISTS = re.compile(r"^([\w@*./:-]+)(?: \(from [\w@*./:-]+\))? is not null$")
 
 
@@ -171,7 +173,7 @@ class SchemaIndex:
 
 
 def _segments(path: str) -> tuple[str, ...]:
-    return tuple(p.strip() for p in re.sub(r"\[\d*\]", "", path).split("/") if p)
+    return tuple(p.strip() for p in re.sub(r"\[[^\]]*\]", "", path).split("/") if p)
 
 
 def field_info(path: str, schemas: SchemaIndex, declared: FieldDefinition | None = None) -> FieldInfo:
@@ -342,7 +344,13 @@ class RowBuilder:
                 if len(writers) <= _MAX_ALTERNATIVES:
                     cases = _one_exception(cases)
                 replacement = "[" + "; ".join(t + _when(when, len(cases)) for t, when in cases) + "]"
-            text, condition = text.replace(plain, replacement), condition.replace(plain, replacement)
+            if "/" in plain:
+                text, condition = text.replace(plain, replacement), condition.replace(plain, replacement)
+            elif len(replacement) > _MAX_INLINE:
+                notes.append(f"'{plain}' is set by the calling flow: {replacement}")
+            else:
+                text = _replace_value(text, plain, replacement)
+                condition = _replace_value(condition, plain, replacement)
         condition = self._name_sources(m, condition)
         for path in sorted(set(_long_paths(f"{text} {condition}")), key=len, reverse=True):
             # Fields only a condition reads: name the source field too when the join is unambiguous.
@@ -429,7 +437,9 @@ class RowBuilder:
         parents = {p.rpartition("/")[0] for p in every}
         for path in every:
             # A record whose fields have their own rows says nothing when it is only assembled.
-            if path in parents and all(m.logic == _ASSEMBLED for _, m in written.get(path, [])):
+            if path in parents and all(
+                m.logic in (_ASSEMBLED, _NOTHING) and not m.source_field for _, m in written.get(path, [])
+            ):
                 continue
             records.setdefault(path.rpartition("/")[0], []).append(path)
         for record_path, paths in records.items():
@@ -690,6 +700,27 @@ class RowBuilder:
             flags=flags,
             missing_services=sorted(missing),
         )
+
+
+def _replace_value(text: str, name: str, value: str) -> str:
+    """Put the value of a variable where the variable is used, not where its name only appears."""
+    pattern = rf"(?<![\w/.'\"]){re.escape(name)}(?![\w/'\"])(?!\s*=(?!=))"
+    return re.sub(pattern, lambda _: value, text)
+
+
+def segment_path(info: FieldInfo) -> str:
+    """A nested IDoc segment with the segments that hold it: ``PARENT/CHILD``."""
+    if not is_segment_name(info.record):
+        return info.record
+    parts = info.path.split("/")
+    for end in range(len(parts) - 2, -1, -1):
+        if parts[end] != info.record:
+            continue
+        start = end
+        while start and is_segment_name(parts[start - 1]):
+            start -= 1
+        return "/".join(parts[start : end + 1])
+    return info.record
 
 
 def _telling_values(paths: list[str], groups: list[dict[str, list[tuple[str, FieldMapping]]]]) -> list[str]:

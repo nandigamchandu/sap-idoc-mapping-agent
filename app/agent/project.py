@@ -11,7 +11,7 @@ from pathlib import Path
 from app.config import Settings
 from app.core.exceptions import AppError, ArtifactParseError, InvalidUploadError, UnsafeArchiveError
 from app.models.document import DocumentDefinition
-from app.models.flow import FlowService, FlowStep, InvokeStep, MapCopy
+from app.models.flow import FlowService, FlowStep, InvokeStep, MapCopy, MapInvoke, MapOperation
 from app.models.mapping import FieldMapping, MappingDefinition, MappingType
 from app.models.package import ArtifactKind, PackageInventory
 from app.parsers.flat_file_schema import FlatFileSchema, read_flat_file_schemas
@@ -235,6 +235,42 @@ def _delivered_variables(service: FlowService, publications: list[Publication]) 
     return {v: d for v, d in found.items() if v not in declared}
 
 
+def _taken_outputs(services: list[FlowService]) -> dict[str, set[str]]:
+    """What callers copy out of a flow that declares no outputs: flow -> variable names.
+
+    Designer does not require a signature, so the callers are the only statement of what such a
+    flow returns.
+    """
+    undeclared = {
+        s.namespace: {f.name for f in s.signature.inputs} for s in services if not s.signature.outputs
+    }
+    found: dict[str, set[str]] = {}
+
+    def take(callee: str, operations: list[MapOperation]) -> None:
+        if callee not in undeclared:
+            return
+        for op in operations:
+            if isinstance(op, MapCopy) and not op.disabled:
+                root = parse_path(op.from_path).root
+                if root not in undeclared[callee]:
+                    found.setdefault(callee, set()).add(root)
+
+    def walk(steps: list[FlowStep]) -> None:
+        for step in steps:
+            if step.disabled:
+                continue
+            if isinstance(step, InvokeStep) and step.output_map is not None:
+                take(step.service, step.output_map.operations)
+            walk(getattr(step, "children", None) or [])
+
+    for service in services:
+        walk(service.steps)
+        for op in iter_map_operations(service.steps):
+            if isinstance(op, MapInvoke) and not op.disabled:
+                take(op.service, op.output_ops)
+    return found
+
+
 def trace_into(project: Project, service: str, variables: set[str]) -> list[FieldMapping]:
     """Rows for pipeline variables a flow fills without declaring them as outputs."""
     rules = project.rules
@@ -259,12 +295,22 @@ def _extract(project: Project) -> dict[str, MappingDefinition]:
     outputs = {k: frozenset(v) for k, v in project.parsed.service_outputs.items()}
     outputs.update(rules.declared_outputs())
     passthrough = {r.service: r for r in rules.passthrough_services}
+    taken = _taken_outputs(project.parsed.flow_services)
+    for name, variables in sorted(taken.items()):
+        project.warnings.append(
+            f"{name} declares no outputs; taken from what its callers copy: {', '.join(sorted(variables))}"
+        )
+        outputs[name] = outputs.get(name, frozenset()) | variables
     extractor = MappingExtractor(rules)
     result: dict[str, MappingDefinition] = {}
     for service in project.parsed.flow_services:
         delivered = _delivered_variables(service, project.publications)
+        returned = taken.get(service.namespace, set())
         trace = trace_flow(
-            service, service_outputs=outputs, passthrough=passthrough, extra_targets=set(delivered)
+            service,
+            service_outputs=outputs,
+            passthrough=passthrough,
+            extra_targets=set(delivered) | returned,
         )
         definition = extractor.extract(service, trace, project.documents)
         kept = []
@@ -274,6 +320,8 @@ def _extract(project: Project) -> dict[str, MappingDefinition]:
                 if called in project.services:
                     continue  # the called map's own rows document this
                 m.target_document = delivered[m.target_document]
+            elif m.target_document in returned and m.target_field == m.target_document:
+                continue  # a plain value handed back to the caller is not a document field
             kept.append(m)
         definition.field_mappings = kept
         if any(m.mapping_type is not MappingType.UNMAPPED for m in kept):

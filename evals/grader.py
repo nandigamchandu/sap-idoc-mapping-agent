@@ -120,7 +120,7 @@ def read_agent_workbook(path: Path) -> list[AgentRow]:
                     logic=str(cells[_COL_LOGIC - 1] or ""),
                     position=int(position.group(1)) if position else None,
                     idoc_sources={
-                        (s.strip().upper(), f.strip().upper())
+                        (s.strip().rsplit("/", 1)[-1].upper(), f.strip().upper())  # own segment
                         for s, f in zip(segments, fields, strict=False)
                         if s.strip() and f.strip()
                     },

@@ -8,6 +8,8 @@
       <number name="k" type="java.lang.Integer">5</number>
       <record name="k" javaclass="com.wm.util.Values"> ...named children... </record>
       <array name="k" type="record|value" depth="1"> ...unnamed items... </array>
+      <list name="k"> ...unnamed items... </list>
+      <Boolean name="k">true</Boolean>
     </Values>
 
 The element set above is exactly what was observed in real package exports.
@@ -49,6 +51,20 @@ _INTEGER_TYPES = {
     "java.math.BigInteger",
 }
 _FLOAT_TYPES = {"java.lang.Double", "java.lang.Float"}
+# Java wrapper objects are written as elements named after the class; their text is kept as it is.
+_BOXED_TAGS = {
+    "Boolean",
+    "Byte",
+    "Character",
+    "Short",
+    "Integer",
+    "Long",
+    "Float",
+    "Double",
+    "BigInteger",
+    "BigDecimal",
+    "Date",
+}
 
 
 def is_values_document(tree: etree._ElementTree) -> bool:
@@ -97,7 +113,7 @@ def decode_values_element(element: etree._Element, *, source_file: str) -> Value
 
 def _decode_item(element: etree._Element, *, source_file: str) -> Any:
     tag = element.tag
-    if tag == "value":
+    if tag == "value" or tag in _BOXED_TAGS:
         return element.text or ""
     if tag == "null":
         return None
@@ -105,7 +121,7 @@ def _decode_item(element: etree._Element, *, source_file: str) -> Any:
         return _decode_number(element, source_file=source_file)
     if tag == "record":
         return decode_values_element(element, source_file=source_file)
-    if tag == "array":
+    if tag in ("array", "list"):
         return [_decode_item(item, source_file=source_file) for item in element if isinstance(item.tag, str)]
     raise ArtifactParseError(
         f"Unsupported Values element <{tag}> (line {element.sourceline})", source_file=source_file
