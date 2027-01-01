@@ -69,14 +69,20 @@ def find_mapping_sheet(sheets: list[Worksheet]) -> Worksheet:
 
 
 # webMethods loop syntax: "list[$iteration-1]/field" and "$iteration = '1'".
-_PREVIOUS_ENTRY = re.compile(r"([\w.:]+)\[\$iteration\s*-\s*1\](?:\[\])?/([\w@*]+(?:/[\w@*]+)*)")
+# $iteration counts from 1 and list indices from 0, so "-1" is the entry being processed.
+_LOOP_ENTRY = re.compile(r"([\w.:]+)\[\$iteration(\s*-\s*1)?\](?:\[\])?/([\w@*]+(?:/[\w@*]+)*)")
 _FIRST_PASS = re.compile(r"\$iteration = '1'")
+
+
+def _entry(match: re.Match[str]) -> str:
+    which = "current" if match[2] else "next"
+    return f"{match[3]} of the {which} {match[1]} entry"
 
 
 def readable(text: str) -> str:
     """Flow condition syntax in plain words."""
     text = re.sub(r"%([^%]+)%", r"\1", text)
-    text = _PREVIOUS_ENTRY.sub(r"\2 of the previous \1 entry", text)
+    text = _LOOP_ENTRY.sub(_entry, text)
     text = _FIRST_PASS.sub("this is the first pass of the loop", text)
     text = text.replace("[]", "").replace(" (= no value)", "")
     text = re.sub(r"\s*\|\|\s*", " or ", text)
@@ -204,7 +210,7 @@ def _refer_back(rows: list[tuple[Row, str]]) -> list[tuple[Row, str]]:
                 row = replace(row, candidates=[replace(c, condition="") for c in row.candidates])
                 note = f"Same condition as {first[key]}"
             else:
-                first[key] = row.target.name
+                first[key] = f"{segment_path(row.target)} {row.target.name}".strip()
         result.append((row, note))
     return result
 

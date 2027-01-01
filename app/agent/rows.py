@@ -10,8 +10,9 @@ from __future__ import annotations
 import hashlib
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
+from app.agent.accumulate import find_accumulations
 from app.agent.delivery import handed_over_records
 from app.agent.integrations import BUILT_IN, Integration, document_names, document_targets
 from app.agent.project import Project, trace_into
@@ -227,6 +228,11 @@ class RowBuilder:
                     key = (self._document(m.target_document or ""), plain_path(m.target_field))
                     self.writers[key].append((service, m))
         self.bindings = self._bindings()
+        self.accumulations = {
+            a.variable: a
+            for name in integration.services
+            for a in find_accumulations(project.services[name].steps)
+        }
         self._parameters: dict[tuple[str, str], list[tuple[str, FieldMapping]]] = {}
 
     def _document(self, name: str) -> str:
@@ -346,7 +352,7 @@ class RowBuilder:
                 replacement = "[" + "; ".join(t + _when(when, len(cases)) for t, when in cases) + "]"
             if "/" in plain:
                 text, condition = text.replace(plain, replacement), condition.replace(plain, replacement)
-            elif len(replacement) > _MAX_INLINE:
+            elif len(replacement) > _MAX_INLINE and text.strip() != plain:
                 notes.append(f"'{plain}' is set by the calling flow: {replacement}")
             else:
                 text = _replace_value(text, plain, replacement)
@@ -454,7 +460,10 @@ class RowBuilder:
                     items = content.get(path, [])
                     if number and not items and not _in_every_record(layout, path):
                         continue  # a field no occurrence fills is listed once
-                    rows.append(self._row(target, path, label, items, declared.get(path), disabled, layout))
+                    row = self._row(target, path, label, items, declared.get(path), disabled, layout)
+                    if not any(written.get(p) for p in paths):
+                        _drop_identifier(row)  # no line is written for a record nothing fills
+                    rows.append(row)
         return rows
 
     def _defined_order(self, record_path: str, paths: list[str]) -> list[str]:
@@ -610,6 +619,32 @@ class RowBuilder:
                         found[plain_path(path.display_below_root)].append(op.location.line or 0)
         return found
 
+    def _accumulated(self, candidates: list[Candidate]) -> list[Candidate]:
+        """ "x is null" copies the item and "x is not null" adds it to x: one rule, not two."""
+        for variable, found in self.accumulations.items():
+            first, rest = f"{variable} is null", f"{variable} is not null"
+            starts = [c for c in candidates if first in c.condition.split(" AND ")]
+            adds = [c for c in candidates if rest in c.condition.split(" AND ")]
+            if len(starts) != 1 or len(adds) != 1:
+                continue
+            start, add = starts[0], adds[0]
+            kept = [p for p in add.condition.split(" AND ") if p != rest]
+            if kept != [p for p in start.condition.split(" AND ") if p != first]:
+                continue
+            joined = replace(
+                add,
+                logic=found.wording,
+                condition=" AND ".join(kept),
+                kind=MappingType.TRANSFORMATION,
+                constant=None,
+                sources=list({s.path: s for s in [*start.sources, *add.sources]}.values()),
+                used=[],
+                evidence=list(dict.fromkeys([*start.evidence, *add.evidence])),
+                settled=False,
+            )
+            candidates = [joined if c is add else c for c in candidates if c is not start]
+        return candidates
+
     def _row(
         self,
         target: str,
@@ -658,7 +693,7 @@ class RowBuilder:
                     and kind in (MappingType.DIRECT, MappingType.CONSTANT),
                 )
             )
-        merged = _merge_same(candidates)
+        merged = self._accumulated(_merge_same(candidates))
         record_path, _, name = path.rpartition("/")
         record = layout.record(record_path) if layout else None
         place = next((f for f in record.fields if f.name.strip() == name), None) if record else None
@@ -721,6 +756,11 @@ def segment_path(info: FieldInfo) -> str:
             start -= 1
         return "/".join(parts[start : end + 1])
     return info.record
+
+
+def _drop_identifier(row: Row) -> None:
+    if row.candidates and all(c.from_schema and "record identifier" in c.notes[0] for c in row.candidates):
+        row.candidates = []
 
 
 def _telling_values(paths: list[str], groups: list[dict[str, list[tuple[str, FieldMapping]]]]) -> list[str]:
